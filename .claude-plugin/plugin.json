@@ -1,0 +1,6 @@
+{
+  "name": "videosearch",
+  "version": "0.1.0",
+  "description": "Viral short-video hunter, anti-guessing entity grounder, and original 3-view/App UI asset pack collector.",
+  "skills": ["skills/viral-video-collector"]
+}

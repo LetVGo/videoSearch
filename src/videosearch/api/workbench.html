@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>心影 · 爆款灵感与商品三视图工作台</title>
+  <style>
+    :root {
+      --c-canvas: #EEF1F8;
+      --c-surface: #FFFFFF;
+      --c-subtle: #F1F2F9;
+      --c-card: #F7F9FC;
+      --c-primary: #443EF7;
+      --c-primary-hover: #5750F8;
+      --c-primary-active: #2525CF;
+      --c-primary-soft: #EBEFFF;
+      --c-primary-soft-2: #F5F6FF;
+      --c-text: #0F142A;
+      --c-text-sec: #646B8B;
+      --c-placeholder: #949AB8;
+      --c-border: #E2E4F0;
+      --c-border-strong: #CBCFE1;
+      --c-success: #16A34A;
+      --c-success-bg: #F0FDF4;
+      --c-success-bd: #BBF7D0;
+      --c-warn: #B45309;
+      --c-warn-bg: #FFFBEB;
+      --c-warn-bd: #FDE68A;
+      --c-danger: #DC2626;
+      --c-danger-bg: #FEF2F2;
+      --c-danger-bd: #FECACA;
+      --grad-brand: linear-gradient(135deg, #8715DB 0%, #443EF7 100%);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--c-canvas);
+      color: var(--c-text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--c-primary);
+      outline-offset: 2px;
+    }
+
+    /* App Outer Canvas & 32px Rounded Xinying Studio Shell */
+    .app-viewport {
+      height: 100vh;
+      padding: 12px;
+      display: flex;
+      min-height: 0;
+    }
+
+    .studio-shell {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      background: var(--c-surface);
+      border-radius: 32px;
+      box-shadow: 0 8px 28px rgba(15, 20, 42, 0.04);
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Left Collapsible Sidebar (232px) */
+    .studio-sidebar {
+      width: 232px;
+      flex-shrink: 0;
+      border-right: 1px solid var(--c-border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background: var(--c-surface);
+      overflow-y: auto;
+    }
+
+    .studio-shell.is-collapsed .studio-sidebar {
+      display: none;
+    }
+
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      height: 36px;
+    }
+
+    .brand-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      background: var(--grad-brand);
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 600;
+      color: var(--c-text);
+      white-space: nowrap;
+    }
+
+    /* Buttons adhering strictly to Xinying Design Contract */
+    .btn {
+      height: 40px;
+      padding: 8px 16px;
+      border-radius: 24px;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      user-select: none;
+      transition: background-color 100ms linear, color 100ms linear, border-color 100ms linear;
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      padding: 8px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--c-text-sec);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 100ms linear, color 100ms linear;
+    }
+
+    .btn-primary {
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #FFFFFF;
+    }
+
+    .btn-secondary {
+      background: var(--c-surface);
+      border-color: var(--c-border);
+      color: var(--c-text);
+    }
+
+    .btn-subtle {
+      background: var(--c-card);
+      border-color: var(--c-border);
+      color: var(--c-text-sec);
+    }
+
+    .btn-tint {
+      background: var(--c-primary-soft);
+      border-color: transparent;
+      color: var(--c-primary);
+    }
+
+    .btn-success-soft {
+      background: var(--c-success-bg);
+      border-color: var(--c-success-bd);
+      color: var(--c-success);
+    }
+
+    .btn-danger-soft {
+      background: var(--c-danger-bg);
+      border-color: var(--c-danger-bd);
+      color: var(--c-danger);
+    }
+
+    .btn:disabled {
+      background: #D8DFF0;
+      border-color: #D8DFF0;
+      color: #646B8B;
+      cursor: not-allowed;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-primary:not(:disabled):hover {
+        background: var(--c-primary-hover);
+        border-color: var(--c-primary-hover);
+      }
+      .btn-secondary:not(:disabled):hover {
+        background: var(--c-card);
+        border-color: var(--c-border-strong);
+      }
+      .btn-subtle:not(:disabled):hover {
+        background: var(--c-subtle);
+        color: var(--c-text);
+      }
+      .btn-tint:not(:disabled):hover {
+        background: #DDE3FF;
+      }
+      .btn-success-soft:not(:disabled):hover {
+        background: #DCFCE7;
+      }
+      .btn-danger-soft:not(:disabled):hover {
+        background: #FEE2E2;
+      }
+      .btn-icon:hover {
+        background: var(--c-card);
+        color: var(--c-text);
+      }
+      .nav-item:not(.is-active):hover {
+        background: var(--c-card);
+      }
+      .video-card:not(.is-selected):hover {
+        border-color: var(--c-border-strong);
+        background: #FAFBFD;
+      }
+      .seg-row:hover {
+        background: var(--c-primary-soft-2);
+        border-color: #C7D0FE;
+      }
+      .asset-card:hover {
+        border-color: var(--c-primary);
+      }
+    }
+
+    .btn-primary:not(:disabled):active {
+      background: var(--c-primary-active);
+      border-color: var(--c-primary-active);
+    }
+
+    /* Sidebar Navigation Lists */
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-label {
+      padding: 0 12px 4px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--c-text-sec);
+    }
+
+    .nav-item {
+      width: 100%;
+      height: 40px;
+      padding: 8px 12px;
+      border-radius: 20px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--c-text-sec);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 100ms linear, color 100ms linear;
+    }
+
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .nav-item.is-active {
+      background: var(--c-primary-soft);
+      color: var(--c-primary);
+      font-weight: 600;
+    }
+
+    .nav-count {
+      font-size: 12px;
+      line-height: 16px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--c-subtle);
+      color: var(--c-text-sec);
+    }
+
+    .nav-item.is-active .nav-count {
+      background: #FFFFFF;
+      color: var(--c-primary);
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--c-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Center Workspace Area */
+    .studio-center {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--c-surface);
+    }
+
+    .topbar {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--c-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .page-heading {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      color: var(--c-text);
+      margin: 0;
+    }
+
+    .page-meta {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c-text-sec);
+      background: var(--c-card);
+      border: 1px solid var(--c-border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Search Pill (radius 999px) */
+    .search-pill {
+      height: 36px;
+      width: 240px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--c-border);
+      background: var(--c-card);
+      color: var(--c-text);
+      transition: border-color 100ms linear, background-color 100ms linear;
+    }
+
+    .search-pill::placeholder {
+      color: var(--c-placeholder);
+    }
+
+    .search-pill:focus {
+      background: #FFFFFF;
+      border-color: var(--c-primary);
+      outline: none;
+    }
+
+    /* Segmented Pill Tabs (#F1F2F9 track, radius 28px) */
+    .pill-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      height: 36px;
+      border-radius: 28px;
+      background: var(--c-subtle);
+    }
+
+    .pill-tab {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 24px;
+      border: 0;
+      background: transparent;
+      color: var(--c-text-sec);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 100ms linear, color 100ms linear;
+    }
+
+    .pill-tab.is-active {
+      background: var(--c-surface);
+      color: var(--c-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(15, 20, 42, 0.06);
+    }
+
+    /* Main Split Body (Card Grid + Contextual Right Drawer) */
+    .explore-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .card-wall-scroll {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+      padding: 20px 24px;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 16px;
+    }
+
+    .video-card {
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 100ms linear, border-color 100ms linear;
+    }
+
+    .video-card.is-selected {
+      background: var(--c-primary-soft-2);
+      border-color: var(--c-primary);
+    }
+
+    .card-cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--c-subtle);
+      border: 1px solid var(--c-border);
+    }
+
+    .card-cover-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .card-cover-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--c-text-sec);
+      font-size: 12px;
+      background: linear-gradient(135deg, #F1F2F9 0%, #E5E8F5 100%);
+    }
+
+    .card-float-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .card-duration-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(15, 20, 42, 0.72);
+      color: #FFFFFF;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+    }
+
+    /* Tier Badges */
+    .tier-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tier-S { background: #FFEAE6; color: #B42335; border: 1px solid #FECACA; }
+    .tier-A { background: #FFF4E5; color: #B45309; border: 1px solid #FDE68A; }
+    .tier-B { background: var(--c-primary-soft); color: var(--c-primary); border: 1px solid #D8DFF0; }
+    .tier-C { background: var(--c-subtle); color: var(--c-text-sec); border: 1px solid var(--c-border); }
+
+    .card-title {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+      color: var(--c-text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 40px;
+    }
+
+    .card-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c-text-sec);
+    }
+
+    .entity-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--c-success-bg);
+      border: 1px solid var(--c-success-bd);
+      color: var(--c-success);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Contextual Right Detail Drawer */
+    .detail-drawer {
+      width: clamp(430px, 42vw, 560px);
+      flex-shrink: 0;
+      border-left: 1px solid var(--c-border);
+      background: var(--c-surface);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .drawer-header {
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid var(--c-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .drawer-title {
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 600;
+      color: var(--c-text);
+      margin: 0;
+    }
+
+    .drawer-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .player-stage {
+      width: 100%;
+      background: #0F142A;
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 190px;
+      max-height: 240px;
+    }
+
+    .player-stage video, .player-stage img {
+      width: 100%;
+      max-height: 240px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .dna-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .dna-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--c-card);
+      border: 1px solid var(--c-border);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c-text-sec);
+    }
+
+    .dna-chip strong {
+      color: var(--c-text);
+      font-weight: 600;
+    }
+
+    /* Pure Product 3-View & Asset Showcase Grid */
+    .entity-box {
+      background: var(--c-card);
+      border: 1px solid var(--c-border);
+      border-radius: 20px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .asset-card {
+      background: #FFFFFF;
+      border: 1px solid var(--c-border);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: zoom-in;
+      transition: border-color 100ms linear;
+    }
+
+    .asset-card.is-rejected {
+      background: var(--c-danger-bg);
+      border-color: var(--c-danger-bd);
+    }
+
+    .asset-thumb-box {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #FFFFFF;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .asset-thumb-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .asset-slot-tag {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 600;
+      color: var(--c-text);
+    }
+
+    .asset-sub-tag {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c-text-sec);
+      text-align: center;
+    }
+
+    /* Timeline Segment Rows */
+    .seg-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .seg-row {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--c-card);
+      border: 1px solid var(--c-border);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      transition: background-color 100ms linear, border-color 100ms linear;
+    }
+
+    .seg-time-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--c-primary-soft);
+      color: var(--c-primary);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* Multi-Sheet Table View & Insights View Containers */
+    .full-view-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .data-table-wrap {
+      border: 1px solid var(--c-border);
+      border-radius: 20px;
+      overflow-x: auto;
+      background: var(--c-surface);
+    }
+
+    table.xinying-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+      line-height: 19px;
+    }
+
+    table.xinying-table th {
+      background: var(--c-card);
+      color: var(--c-text-sec);
+      font-weight: 600;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--c-border);
+      white-space: nowrap;
+    }
+
+    table.xinying-table td {
+      padding: 14px;
+      border-bottom: 1px solid var(--c-border);
+      vertical-align: top;
+      color: var(--c-text);
+    }
+
+    table.xinying-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    /* Insights KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--c-card);
+      border: 1px solid var(--c-border);
+      border-radius: 20px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c-text-sec);
+    }
+
+    .kpi-val {
+      font-size: 22px;
+      line-height: 30px;
+      font-weight: 700;
+      color: var(--c-text);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c-primary);
+    }
+
+    .insights-two-col {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 16px;
+    }
+
+    .panel-card {
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Modals / Dialogs (PDialog convention: fixed header/footer, internal body scroll) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 20, 42, 0.48);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .p-dialog {
+      background: var(--c-surface);
+      border-radius: 24px;
+      border: 1px solid var(--c-border);
+      box-shadow: 0 20px 48px rgba(15, 20, 42, 0.16);
+      width: 100%;
+      max-width: 720px;
+      max-height: calc(100vh - 32px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .p-dialog-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--c-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .p-dialog-body {
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field-input, .field-select {
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 20px;
+      border: 1px solid var(--c-border);
+      background: var(--c-card);
+      color: var(--c-text);
+      width: 100%;
+    }
+
+    .field-input:focus, .field-select:focus {
+      background: #FFFFFF;
+      border-color: var(--c-primary);
+      outline: none;
+    }
+
+    /* Skeleton Shimmer */
+    @keyframes pulse-bg {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+    .skeleton {
+      background: var(--c-subtle);
+      border-radius: 12px;
+      animation: pulse-bg 1.4s ease-in-out infinite;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 1120px) {
+      .explore-body {
+        flex-direction: column;
+        overflow-y: auto;
+      }
+      .card-wall-scroll {
+        overflow-y: visible;
+      }
+      .detail-drawer {
+        width: 100%;
+        border-left: 0;
+        border-top: 1px solid var(--c-border);
+      }
+      .insights-two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-viewport">
+    <div id="studio-shell" class="studio-shell">
+      <!-- Left Collapsible Sidebar -->
+      <aside id="studio-sidebar" class="studio-sidebar" aria-label="主导航侧栏">
+        <div class="brand-bar">
+          <div class="brand-identity">
+            <span class="brand-logo">心</span>
+            <span class="brand-title">心影 · 爆款灵感</span>
+          </div>
+          <button type="button" class="btn-icon" aria-label="收起侧边栏" onclick="toggleSidebar(true)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </button>
+        </div>
+
+        <button type="button" class="btn btn-primary" onclick="openHuntModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>新建采集 / 贴链入库</span>
+        </button>
+
+        <div class="nav-group">
+          <div class="nav-group-label">工作视图</div>
+          <button type="button" id="nav-split" class="nav-item is-active" onclick="switchTopLayout('split')">
+            <span class="nav-item-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>灵感拆解看板</span>
+            </span>
+          </button>
+          <button type="button" id="nav-table" class="nav-item" onclick="switchTopLayout('table')">
+            <span class="nav-item-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/></svg>
+              <span>多表播片总览</span>
+            </span>
+          </button>
+          <button type="button" id="nav-insights" class="nav-item" onclick="switchTopLayout('insights')">
+            <span class="nav-item-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span>赛道规律简报</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">赛道筛选</div>
+          <button type="button" id="cat-nav-all" class="nav-item is-active" onclick="selectCategoryNav('')">
+            <span>全部爆款赛道</span>
+            <span id="cnt-all" class="nav-count">-</span>
+          </button>
+          <button type="button" id="cat-nav-ecommerce_product" class="nav-item" onclick="selectCategoryNav('ecommerce_product')">
+            <span>实物电商 · 三视图</span>
+            <span id="cnt-ecommerce_product" class="nav-count">-</span>
+          </button>
+          <button type="button" id="cat-nav-finance_microloan" class="nav-item" onclick="selectCategoryNav('finance_microloan')">
+            <span>金融微贷 · App</span>
+            <span id="cnt-finance_microloan" class="nav-count">-</span>
+          </button>
+          <button type="button" id="cat-nav-short_drama" class="nav-item" onclick="selectCategoryNav('short_drama')">
+            <span>短剧投流 · 切片</span>
+            <span id="cnt-short_drama" class="nav-count">-</span>
+          </button>
+        </div>
+
+        <div class="sidebar-footer">
+          <button type="button" id="verify-btn" class="btn btn-sm btn-success-soft" style="width:100%" onclick="triggerAssetVerify()">
+            原图与三视图核验中...
+          </button>
+          <a href="/api/v1/exports/excel" class="btn btn-sm btn-secondary" style="width:100%">
+            导出分表 Excel (.xlsx)
+          </a>
+        </div>
+      </aside>
+
+      <!-- Center & Right Main Workspace -->
+      <div class="studio-center">
+        <!-- Unified Clean Topbar -->
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" id="expand-sidebar-btn" class="btn-icon hidden" aria-label="展开侧边栏" onclick="toggleSidebar(false)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </button>
+            <h1 id="view-heading" class="page-heading">灵感拆解看板</h1>
+            <span id="stats-pill" class="page-meta">正在读取本地灵感库...</span>
+          </div>
+
+          <div id="explore-controls" class="topbar-controls">
+            <input id="search-input" type="search" class="search-pill" aria-label="全文搜索标题、口播台词或商品名" placeholder="搜索标题、口播台词、商品名..." onkeydown="if(event.key==='Enter')loadVideos()" />
+            <div class="pill-tabs" role="tablist" aria-label="爆款档位过滤">
+              <button type="button" class="pill-tab is-active" data-tier="" onclick="selectTierFilter('')">全部档位</button>
+              <button type="button" class="pill-tab" data-tier="S" onclick="selectTierFilter('S')">S级</button>
+              <button type="button" class="pill-tab" data-tier="S,A" onclick="selectTierFilter('S,A')">S+A级</button>
+              <button type="button" class="pill-tab" data-tier="S,A,B" onclick="selectTierFilter('S,A,B')">B级+</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Live Background Job Banner (only visible when hunting) -->
+        <div id="job-live-banner" class="hidden" style="margin:12px 24px 0;padding:10px 16px;border-radius:16px;background:var(--c-primary-soft);color:var(--c-primary);font-size:13px;font-weight:500;"></div>
+
+        <!-- VIEW 1: Split Inspiration Card Wall + Right Detail Drawer -->
+        <main id="split-layout-main" class="explore-body">
+          <section class="card-wall-scroll" aria-label="爆款卡片列表">
+            <div id="video-list" class="card-grid">
+              <!-- Initial Skeleton Screen -->
+              <div class="skeleton" style="height:230px"></div>
+              <div class="skeleton" style="height:230px"></div>
+              <div class="skeleton" style="height:230px"></div>
+              <div class="skeleton" style="height:230px"></div>
+            </div>
+          </section>
+
+          <aside id="detail-pane" class="detail-drawer" aria-label="爆款拆解与商品三视图抽屉">
+            <div class="drawer-scroll" style="justify-content:center;align-items:center;color:var(--c-text-sec);font-size:13px;">
+              选择左侧爆款卡片，查看原片跳秒拆解与纯净商品三视图
+            </div>
+          </aside>
+        </main>
+
+        <!-- VIEW 2: Clean Multi-Sheet Table View with Inline Video Playback -->
+        <section id="table-layout-main" class="full-view-scroll hidden" aria-label="多表播片总览">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+            <div id="web-sheet-tabs" class="pill-tabs"></div>
+            <label style="display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--c-card);border:1px solid var(--c-border);font-size:13px;color:var(--c-text);cursor:pointer;">
+              <input id="only-playable-chk" type="checkbox" onchange="renderMultiSheetTable()" style="accent-color:var(--c-primary);" />
+              <span>仅看含本地可播原片</span>
+            </label>
+          </div>
+          <div class="data-table-wrap">
+            <table class="xinying-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>爆款评级</th>
+                  <th style="min-width:210px">原片行内播放</th>
+                  <th style="min-width:200px">标题 / 平台 / 时长</th>
+                  <th>互动与在投指标</th>
+                  <th style="min-width:280px">爆款公式 &amp; 点击秒数跳播</th>
+                  <th style="min-width:170px">锁定真实商品 / App</th>
+                  <th style="min-width:280px">纯净三视图 / 应用截图</th>
+                </tr>
+              </thead>
+              <tbody id="web-sheet-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW 3: Synthesizer Insights & 72h Velocity Radar -->
+        <section id="insights-layout-main" class="full-view-scroll hidden" aria-label="赛道规律简报">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+            <div class="pill-tabs" role="tablist">
+              <button type="button" id="ins-cat-all" class="pill-tab is-active" onclick="loadInsightsView('')">全库跨赛道</button>
+              <button type="button" id="ins-cat-ecommerce_product" class="pill-tab" onclick="loadInsightsView('ecommerce_product')">实物电商好物</button>
+              <button type="button" id="ins-cat-finance_microloan" class="pill-tab" onclick="loadInsightsView('finance_microloan')">金融微贷</button>
+              <button type="button" id="ins-cat-short_drama" class="pill-tab" onclick="loadInsightsView('short_drama')">短剧投流</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="watch-radar-btn" class="btn btn-sm btn-secondary" onclick="runWatch72hRadar()">72h 黑马涨速复测</button>
+              <button type="button" class="btn btn-sm btn-primary" onclick="copyInsightsMarkdown()">复制 Markdown 简报</button>
+            </div>
+          </div>
+
+          <div id="insights-kpi-cards" class="kpi-grid"></div>
+
+          <div class="insights-two-col">
+            <div class="panel-card">
+              <div style="font-size:15px;font-weight:600;color:var(--c-text);">高频前 3 秒实测口播钩子与复用公式</div>
+              <div id="insights-hooks-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:16px;">
+              <div class="panel-card">
+                <div style="font-size:15px;font-weight:600;color:var(--c-text);">1:N 真实标的资产聚合榜</div>
+                <div id="insights-clusters-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+              </div>
+              <div id="watch-radar-panel" class="panel-card hidden">
+                <div style="font-size:15px;font-weight:600;color:var(--c-primary);">72h 早期黑马实时涨速斜率 (dEw/hr)</div>
+                <div id="watch-radar-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+              </div>
+              <div id="insights-compliance-box" class="panel-card"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <span style="font-size:15px;font-weight:600;">《赛道爆款钩子规律与二创复刻简报》Markdown 原文</span>
+              <span id="insights-saved-path" style="font-size:12px;color:var(--c-text-sec);"></span>
+            </div>
+            <pre id="insights-md-raw" style="margin:0;padding:14px;border-radius:14px;background:var(--c-card);border:1px solid var(--c-border);font-size:12px;line-height:19px;color:var(--c-text);white-space:pre-wrap;max-height:300px;overflow-y:auto;"></pre>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDialog 1: Online Hunt & Single-URL Ingestion Modal -->
+  <div id="hunt-modal" class="modal-backdrop hidden" onclick="closeHuntModal()">
+    <div class="p-dialog" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="新建采集与贴链入库">
+      <div class="p-dialog-header">
+        <div style="font-size:16px;font-weight:600;">新建爆款采集 / 单链穿透入库</div>
+        <button type="button" class="btn-icon" aria-label="关闭弹窗" onclick="closeHuntModal()">✕</button>
+      </div>
+      <div class="p-dialog-body">
+        <div style="padding:16px;border-radius:18px;background:var(--c-card);border:1px solid var(--c-border);display:flex;flex-direction:column;gap:12px;">
+          <div style="font-weight:600;color:var(--c-text);">方式 A：按平台与赛道批量狩猎（含 Hunter 自动扩词补搜）</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <select id="hunt-source" class="field-select" aria-label="选择数据源">
+              <option value="bilibili">B站公开高播放源</option>
+              <option value="xiaohongshu">小红书 (浏览器登录态)</option>
+              <option value="douyin">抖音 (浏览器登录态)</option>
+              <option value="tiktok">TikTok (浏览器登录态)</option>
+              <option value="youtube">YouTube Shorts</option>
+              <option value="meta_ads">Meta Ad Library 广告库</option>
+              <option value="tiktok_ads">TikTok Top Ads</option>
+            </select>
+            <select id="hunt-cat" class="field-select" aria-label="选择目标赛道">
+              <option value="ecommerce_product">实物电商好物</option>
+              <option value="finance_microloan">金融微贷</option>
+              <option value="short_drama">短剧投流与切片</option>
+            </select>
+            <select id="hunt-tier" class="field-select" aria-label="最低爆款档位">
+              <option value="B">B级及以上黑马</option>
+              <option value="A">A级及以上强爆款</option>
+              <option value="C">不过滤档位 (全收)</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input id="hunt-query" type="text" class="field-input" placeholder="输入关键词，如：磁吸充电宝 / 高速吹风机 / 消费分期..." />
+            <button type="button" class="btn btn-primary" onclick="submitHuntJob()">启动狩猎</button>
+          </div>
+        </div>
+
+        <div style="padding:16px;border-radius:18px;background:var(--c-card);border:1px solid var(--c-border);display:flex;flex-direction:column;gap:12px;">
+          <div style="font-weight:600;color:var(--c-text);">方式 B：粘贴单条视频直链 + 可选卖家官网穿透纯净三视图</div>
+          <input id="ingest-video-url" type="url" class="field-input" placeholder="粘贴视频链接 (B站 BV 链接 / YouTube / TikTok / MP4)..." />
+          <div style="display:flex;gap:8px;">
+            <input id="ingest-landing-url" type="url" class="field-input" placeholder="可选：卖家官网商品页或主页链接，自动提取母版三视图..." />
+            <button type="button" class="btn btn-tint" onclick="submitUrlIngestJob()">入库并穿透</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDialog 2: High-Resolution Product Cutout & Master Image Lightbox -->
+  <div id="img-lightbox" class="modal-backdrop hidden" onclick="closeLightbox()">
+    <div class="p-dialog" style="max-width:780px;" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="高清母版与纯净抠图预览">
+      <div class="p-dialog-header">
+        <div id="lb-meta" style="font-size:14px;font-weight:600;color:var(--c-text);"></div>
+        <button type="button" class="btn-icon" aria-label="关闭图片预览" onclick="closeLightbox()">✕</button>
+      </div>
+      <div class="p-dialog-body" style="align-items:center;">
+        <div style="width:100%;background:#FFFFFF;border:1px solid var(--c-border);border-radius:18px;padding:16px;display:flex;justify-content:center;">
+          <img id="lb-preview" src="" alt="商品高清三视图预览" style="max-height:62vh;max-width:100%;object-fit:contain;" />
+        </div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
+          <a id="lb-rgba-link" href="#" target="_blank" class="btn btn-primary hidden">下载透明底纯产品抠图 (.png) ↗</a>
+          <a id="lb-raw-link" href="#" target="_blank" class="btn btn-secondary">打开官网原始母版图 ↗</a>
+          <button type="button" class="btn btn-subtle" onclick="closeLightbox()">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDialog 3: Large Video Modal Player -->
+  <div id="video-lightbox" class="modal-backdrop hidden" onclick="closeVideoModal()">
+    <div class="p-dialog" style="max-width:860px;" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="视频大屏播放">
+      <div class="p-dialog-header">
+        <div id="vlb-title" style="font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">视频预览</div>
+        <button type="button" class="btn-icon" aria-label="关闭播放器" onclick="closeVideoModal()">✕</button>
+      </div>
+      <div class="p-dialog-body">
+        <div style="background:#0F142A;border-radius:16px;overflow:hidden;display:flex;justify-content:center;">
+          <video id="vlb-player" src="" controls style="max-height:66vh;width:100%;object-fit:contain;"></video>
+        </div>
+        <div id="vlb-segments" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CAT_LABELS = {
+      finance_microloan: '金融微贷',
+      short_drama: '短剧投流',
+      ecommerce_product: '实物电商好物',
+      playable_game: '交互试玩',
+      ai_knowledge_tool: 'AI工具',
+      general_viral: '泛娱乐爆款'
+    };
+
+    window._activeCat = '';
+    window._activeTier = '';
+    window._topLayout = 'split';
+    window._currentVid = null;
+    window._drawerTab = 'assets'; // 'assets' | 'timeline' | 'provenance'
+    window._assetViewMode = 'cutout'; // 'cutout' | 'raw' | 'rejected'
+    window._activeTableSheet = 'all';
+    window._tableCache = [];
+    window._activeInsightsCat = '';
+    window._latestInsightsMd = '';
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function tierBadge(tier, score) {
+      const t = tier || 'C';
+      return `<span class="tier-pill tier-${t}">${t}级 · ${Number(score || 0).toFixed(1)}</span>`;
+    }
+
+    function toggleSidebar(collapse) {
+      const shell = document.getElementById('studio-shell');
+      const expandBtn = document.getElementById('expand-sidebar-btn');
+      shell.classList.toggle('is-collapsed', collapse);
+      expandBtn.classList.toggle('hidden', !collapse);
+    }
+
+    function openHuntModal() {
+      document.getElementById('hunt-modal').classList.remove('hidden');
+    }
+
+    function closeHuntModal() {
+      document.getElementById('hunt-modal').classList.add('hidden');
+    }
+
+    async function loadStats() {
+      const r = await fetch('/api/v1/stats');
+      const d = await r.json();
+      document.getElementById('stats-pill').textContent =
+        `共 ${d.total_videos} 条爆款 · ${d.total_entities} 个真实标的 · S级 ${d.by_tier.S || 0} 条`;
+      document.getElementById('cnt-all').textContent = d.total_videos;
+      ['ecommerce_product', 'finance_microloan', 'short_drama'].forEach(k => {
+        const el = document.getElementById('cnt-' + k);
+        if (el) el.textContent = (d.by_category && d.by_category[k]) || 0;
+      });
+      await refreshAssetHealth(false);
+    }
+
+    async function refreshAssetHealth(runHeal) {
+      const btn = document.getElementById('verify-btn');
+      const r = await fetch(runHeal ? '/api/v1/health/verify-assets' : '/api/v1/health/assets', {
+        method: runHeal ? 'POST' : 'GET'
+      });
+      const h = await r.json();
+      if (h.ok) {
+        btn.className = 'btn btn-sm btn-success-soft';
+        btn.textContent = `✓ 原图已核验 ${h.valid_assets}/${h.total_assets} · 三视图 ${h.complete_3view_entities}/${h.total_physical_entities}`;
+      } else {
+        btn.className = 'btn btn-sm btn-danger-soft';
+        btn.textContent = `发现 ${h.broken_assets} 张异常图 · 点击修复`;
+      }
+    }
+
+    async function triggerAssetVerify() {
+      await refreshAssetHealth(true);
+      await loadVideos();
+      if (window._currentVid) await selectVideo(window._currentVid);
+    }
+
+    function selectCategoryNav(cat) {
+      window._activeCat = cat;
+      ['all', 'ecommerce_product', 'finance_microloan', 'short_drama'].forEach(k => {
+        const el = document.getElementById('cat-nav-' + k);
+        if (el) el.classList.toggle('is-active', (cat || 'all') === k);
+      });
+      if (window._topLayout === 'table') {
+        window._activeTableSheet = cat || 'all';
+        renderMultiSheetTable();
+      } else if (window._topLayout === 'insights') {
+        loadInsightsView(cat);
+      } else {
+        loadVideos();
+      }
+    }
+
+    function selectTierFilter(tier) {
+      window._activeTier = tier;
+      document.querySelectorAll('#explore-controls .pill-tab').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-tier') === tier);
+      });
+      loadVideos();
+    }
+
+    async function switchTopLayout(mode) {
+      window._topLayout = mode;
+      ['split', 'table', 'insights'].forEach(m => {
+        document.getElementById('nav-' + m)?.classList.toggle('is-active', m === mode);
+      });
+      document.getElementById('split-layout-main').classList.toggle('hidden', mode !== 'split');
+      document.getElementById('table-layout-main').classList.toggle('hidden', mode !== 'table');
+      document.getElementById('insights-layout-main').classList.toggle('hidden', mode !== 'insights');
+      document.getElementById('explore-controls').classList.toggle('hidden', mode !== 'split');
+
+      const titles = { split: '灵感拆解看板', table: '多表播片总览', insights: '赛道规律简报' };
+      document.getElementById('view-heading').textContent = titles[mode] || '灵感拆解看板';
+
+      if (mode === 'table') {
+        await loadMultiSheetTable();
+      } else if (mode === 'insights') {
+        await loadInsightsView(window._activeCat || '');
+      }
+    }
+
+    async function loadVideos() {
+      const q = document.getElementById('search-input').value.trim();
+      const params = new URLSearchParams();
+      if (window._activeCat) params.set('category', window._activeCat);
+      if (window._activeTier) params.set('tier', window._activeTier);
+      if (q) params.set('q', q);
+
+      const r = await fetch('/api/v1/videos?' + params.toString());
+      const items = await r.json();
+      const box = document.getElementById('video-list');
+      if (!items.length) {
+        box.innerHTML = '<div style="grid-column:1/-1;padding:48px 16px;text-align:center;color:var(--c-text-sec);background:var(--c-card);border-radius:20px;border:1px solid var(--c-border);">当前筛选条件下暂无匹配的爆款视频</div>';
+        return;
+      }
+
+      box.innerHTML = items.map(v => {
+        const selected = window._currentVid === v.id ? 'is-selected' : '';
+        const metricParts = [];
+        if (v.views != null) metricParts.push(`播放 ${(v.views >= 10000 ? (v.views/10000).toFixed(1) + '万' : v.views)}`);
+        else if (v.likes != null) metricParts.push(`赞 ${v.likes.toLocaleString()}`);
+        if (v.active_ad_days) metricParts.push(`在投 ${v.active_ad_days}天`);
+
+        return `
+          <button type="button" onclick="selectVideo(${v.id})" class="video-card ${selected}">
+            <div class="card-cover-wrap">
+              ${v.thumb_media_url
+                ? `<img src="${v.thumb_media_url}" alt="${escapeHtml(v.title)}" class="card-cover-img" />`
+                : `<div class="card-cover-placeholder">${escapeHtml(CAT_LABELS[v.vertical_category] || v.platform)}</div>`}
+              <div class="card-float-top">
+                ${tierBadge(v.viral_tier, v.viral_score)}
+                ${v.duration_sec ? `<span class="card-duration-pill">${v.duration_sec.toFixed(1)}s</span>` : ''}
+              </div>
+            </div>
+            <div class="card-title">${escapeHtml(v.title)}</div>
+            <div class="card-meta-row">
+              <span>${escapeHtml(CAT_LABELS[v.vertical_category] || v.vertical_category)} · ${escapeHtml(v.platform)}</span>
+              <span>${escapeHtml(metricParts.join(' · '))}</span>
+            </div>
+            ${v.entity ? `<div class="entity-chip">✓ ${escapeHtml(v.entity.name)}</div>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      if (items.length > 0 && (!window._currentVid || !items.some(x => x.id === window._currentVid))) {
+        selectVideo(items[0].id);
+      }
+    }
+
+    function setDrawerTab(tab) {
+      window._drawerTab = tab;
+      if (window._currentVid) renderCurrentDetail(window._currentDetailData);
+    }
+
+    function setAssetViewMode(mode) {
+      window._assetViewMode = mode;
+      if (window._currentDetailData) renderCurrentDetail(window._currentDetailData);
+    }
+
+    async function setAssetAuditStatus(assetId, status, reason, ev) {
+      if (ev) ev.stopPropagation();
+      await fetch(`/api/v1/assets/${assetId}/audit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audit_status: status, audit_reason: reason })
+      });
+      await refreshAssetHealth(false);
+      if (window._currentVid) await selectVideo(window._currentVid);
+    }
+
+    async function selectVideo(id) {
+      window._currentVid = id;
+      document.querySelectorAll('.video-card').forEach(el => {
+        el.classList.toggle('is-selected', el.getAttribute('onclick') === `selectVideo(${id})`);
+      });
+      const r = await fetch(`/api/v1/videos/${id}`);
+      const d = await r.json();
+      window._currentDetailData = d;
+      renderCurrentDetail(d);
+    }
+
+    function renderCurrentDetail(d) {
+      if (!d) return;
+      const pane = document.getElementById('detail-pane');
+      const contactSheet = (d.video_assets || []).find(a => a.asset_type === 'contact_sheet');
+      const tab = window._drawerTab || 'assets';
+
+      let tabBodyHtml = '';
+      if (tab === 'assets') {
+        if (!d.entity) {
+          tabBodyHtml = `<div class="entity-box" style="color:var(--c-text-sec);text-align:center;padding:28px 16px;">当前样本暂未关联外部商品或应用实体</div>`;
+        } else {
+          const e = d.entity;
+          const allAssets = e.assets || [];
+          const approved = allAssets.filter(a => (a.audit_status || 'approved') === 'approved');
+          const rejected = allAssets.filter(a => (a.audit_status || 'approved') !== 'approved');
+          const mode = window._assetViewMode || 'cutout';
+          const visible = (e.entity_kind === 'physical_product' && mode === 'rejected') ? rejected : approved;
+
+          const modeBar = e.entity_kind === 'physical_product' ? `
+            <div class="pill-tabs" style="align-self:flex-start;">
+              <button type="button" class="pill-tab ${mode === 'cutout' ? 'is-active' : ''}" onclick="setAssetViewMode('cutout')">纯净三视图 (${approved.filter(a => !!a.clean_cutout_url).length || approved.length})</button>
+              <button type="button" class="pill-tab ${mode === 'raw' ? 'is-active' : ''}" onclick="setAssetViewMode('raw')">官网原图 (${approved.length})</button>
+              <button type="button" class="pill-tab ${mode === 'rejected' ? 'is-active' : ''}" onclick="setAssetViewMode('rejected')">已拦截杂图 (${rejected.length})</button>
+            </div>
+          ` : '';
+
+          const cardsHtml = visible.length ? visible.map(a => {
+            const isRej = (a.audit_status || 'approved') !== 'approved';
+            const useCut = (e.entity_kind === 'physical_product' && mode === 'cutout' && a.clean_cutout_url);
+            const dispUrl = useCut ? a.clean_cutout_url : a.media_url;
+            const resTxt = useCut ? '1200×1200 纯净抠图' : `${a.width_px || ''}×${a.height_px || ''} 原图`;
+            const safeNote = escapeHtml(a.audit_reason || a.note || resTxt);
+
+            return `
+              <div class="asset-card ${isRej ? 'is-rejected' : ''}"
+                   onclick="openLightbox('${dispUrl}', '${escapeHtml(a.asset_slot)}', '${escapeHtml(resTxt)}', '${safeNote}', '${a.media_url}', '${a.transparent_png_url || ''}')">
+                <div class="asset-thumb-box">
+                  <img src="${dispUrl}" alt="${escapeHtml(a.asset_slot)}" />
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;">
+                  <span class="asset-slot-tag">${escapeHtml(a.asset_slot)}</span>
+                  ${a.transparent_png_url && !isRej ? '<span style="padding:1px 6px;border-radius:6px;background:var(--c-primary-soft);color:var(--c-primary);font-size:11px;font-weight:600;">PNG</span>' : ''}
+                </div>
+                <div class="asset-sub-tag">${isRej ? '已拦截非产品图' : (useCut ? '纯净白底/透明底' : escapeHtml(resTxt))}</div>
+                ${e.entity_kind === 'physical_product' ? (
+                  isRej
+                    ? `<button type="button" class="btn btn-sm btn-success-soft" onclick="setAssetAuditStatus(${a.id}, 'approved', '人工复核恢复通过', event)">恢复通过</button>`
+                    : `<button type="button" class="btn btn-sm btn-subtle" onclick="setAssetAuditStatus(${a.id}, 'rejected_non_product', '人工复核驳回非目标图', event)">驳回此图</button>`
+                ) : ''}
+              </div>
+            `;
+          }).join('') : `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--c-text-sec);font-size:13px;">${mode === 'rejected' ? '当前商品无被拦截杂图' : '暂无通过审核的原图资产'}</div>`;
+
+          tabBodyHtml = `
+            <div class="entity-box">
+              <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px;">
+                <div>
+                  <div style="font-size:12px;color:var(--c-success);font-weight:600;">✓ 已锁定真实标的 · 置信度 ${(e.grounding_confidence * 100).toFixed(0)}%</div>
+                  <div style="font-size:15px;font-weight:600;color:var(--c-text);margin-top:2px;">${escapeHtml(e.canonical_name)}</div>
+                  ${e.brand_or_developer ? `<div style="font-size:12px;color:var(--c-text-sec);">${escapeHtml(e.brand_or_developer)}</div>` : ''}
+                </div>
+                <div style="display:flex;gap:6px;">
+                  ${e.official_site_url ? `<a href="${e.official_site_url}" target="_blank" class="btn btn-sm btn-secondary">品牌官网 ↗</a>` : ''}
+                  ${e.primary_store_url ? `<a href="${e.primary_store_url}" target="_blank" class="btn btn-sm btn-secondary">商店详情 ↗</a>` : ''}
+                </div>
+              </div>
+              ${modeBar}
+              <div class="asset-grid">${cardsHtml}</div>
+            </div>
+          `;
+        }
+      } else if (tab === 'timeline') {
+        const segRows = (d.segments || []).map(s => `
+          <button type="button" class="seg-row" onclick="jumpToSec(${s.start_sec})">
+            <span class="seg-time-badge">▶ ${s.start_sec.toFixed(1)}s</span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13px;font-weight:600;color:var(--c-text);">[${escapeHtml(s.role)}] ${escapeHtml(s.visual_description)}</div>
+              ${s.dialogue_or_caption ? `<div style="font-size:12px;color:var(--c-text-sec);margin-top:4px;">口播/字幕：“${escapeHtml(s.dialogue_or_caption)}”</div>` : ''}
+            </div>
+          </button>
+        `).join('');
+
+        tabBodyHtml = `
+          ${d.analysis && d.analysis.viral_formula ? `
+            <div style="padding:12px 14px;border-radius:16px;background:var(--c-primary-soft-2);border:1px solid #D8DFF0;font-size:13px;color:var(--c-text);">
+              <strong style="color:var(--c-primary);">爆款脚本公式：</strong>${escapeHtml(d.analysis.viral_formula)}
+            </div>
+          ` : ''}
+          <div class="seg-list">${segRows}</div>
+          ${d.analysis && d.analysis.transcript_full_text ? `
+            <div class="entity-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:13px;font-weight:600;color:var(--c-text);">实测口播全文 (${escapeHtml(d.analysis.model_name || 'SenseVoice')})</span>
+                ${d.pacing.speech_wpm ? `<span style="font-size:12px;color:var(--c-primary);font-weight:600;">${d.pacing.speech_wpm} 字/分钟</span>` : ''}
+              </div>
+              <div style="font-size:13px;line-height:21px;color:var(--c-text-sec);max-height:130px;overflow-y:auto;">${escapeHtml(d.analysis.transcript_full_text)}</div>
+              ${(d.analysis.extracted_qr_urls || []).length ? `<div style="font-size:12px;color:var(--c-primary);">画面二维码链接：${escapeHtml(d.analysis.extracted_qr_urls.join(', '))}</div>` : ''}
+              ${(d.analysis.extracted_search_passcodes || []).length ? `<div style="font-size:12px;color:var(--c-warn);">搜索口令/小程序线索：${escapeHtml(d.analysis.extracted_search_passcodes.join(' | '))}</div>` : ''}
+            </div>
+          ` : ''}
+        `;
+      } else {
+        const chain = (d.entity && d.entity.evidence_chain) || [];
+        const siblings = (d.entity && d.entity.sibling_viral_hooks) || [];
+        tabBodyHtml = `
+          <div class="entity-box">
+            <div style="font-size:14px;font-weight:600;">防盲猜穿透溯源证据链</div>
+            ${chain.length ? chain.map((c, idx) => `<div style="font-size:13px;color:var(--c-text-sec);">${idx + 1}. ${escapeHtml(c)}</div>`).join('') : '<div style="font-size:13px;color:var(--c-text-sec);">暂无外部落地页证据记录</div>'}
+          </div>
+          ${siblings.length ? `
+            <div class="entity-box">
+              <div style="font-size:14px;font-weight:600;">同标的爆款家族（1:N 跨视频钩子对比）</div>
+              ${siblings.map(sb => `
+                <button type="button" class="seg-row" onclick="selectVideo(${sb.id})">
+                  ${tierBadge(sb.viral_tier, sb.viral_score)}
+                  <span style="font-size:13px;font-weight:500;color:var(--c-text);">${escapeHtml(sb.title)}</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        `;
+      }
+
+      pane.innerHTML = `
+        <div class="drawer-header">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${d.viral ? tierBadge(d.viral.tier, d.viral.score) : ''}
+              <span style="font-size:12px;color:var(--c-text-sec);">AI标记：${escapeHtml(d.ai_disclosure)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${d.video_stream_url ? `<button type="button" id="asr-btn-${d.id}" class="btn btn-sm btn-tint" onclick="triggerSingleVideoAsr(${d.id})">离线转写</button>` : ''}
+              <button type="button" class="btn btn-sm btn-primary" onclick="exportRemakeKit(${d.id})">导出二创包</button>
+              <a href="${d.source_url}" target="_blank" class="btn btn-sm btn-secondary">原视频 ↗</a>
+            </div>
+          </div>
+          <h2 class="drawer-title">${escapeHtml(d.title)}</h2>
+        </div>
+
+        <div class="drawer-scroll">
+          <div class="player-stage">
+            ${d.video_stream_url
+              ? `<video id="active-player" src="${d.video_stream_url}" controls></video>`
+              : (contactSheet ? `<img src="${contactSheet.media_url}" alt="关键帧拼图" />` : '<div style="color:#949AB8;font-size:13px;padding:32px;">外部广告元数据样本（未缓存本地 MP4）</div>')}
+          </div>
+
+          <div class="dna-bar">
+            <span class="dna-chip">前3s切镜 <strong>${d.pacing.cuts_first_3s ?? '-'}次</strong></span>
+            <span class="dna-chip">平均镜头 <strong>${d.pacing.avg_shot_len_sec ?? '-'}s</strong></span>
+            <span class="dna-chip">口播语速 <strong>${d.pacing.speech_wpm ? d.pacing.speech_wpm + ' WPM' : '-'}</strong></span>
+            <span class="dna-chip">开场峰值 <strong>${d.pacing.opening_audio_peak_db ?? '-'} dB</strong></span>
+          </div>
+
+          <div class="pill-tabs" style="align-self:flex-start;">
+            <button type="button" class="pill-tab ${tab === 'assets' ? 'is-active' : ''}" onclick="setDrawerTab('assets')">商品与三视图</button>
+            <button type="button" class="pill-tab ${tab === 'timeline' ? 'is-active' : ''}" onclick="setDrawerTab('timeline')">分镜与口播</button>
+            <button type="button" class="pill-tab ${tab === 'provenance' ? 'is-active' : ''}" onclick="setDrawerTab('provenance')">溯源与同款矩阵</button>
+          </div>
+
+          ${tabBodyHtml}
+        </div>
+      `;
+    }
+
+    function jumpToSec(sec) {
+      const player = document.getElementById('active-player');
+      if (player) {
+        player.currentTime = sec;
+        player.play().catch(() => {});
+      }
+    }
+
+    async function triggerSingleVideoAsr(videoId) {
+      const btn = document.getElementById(`asr-btn-${videoId}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '转写中...';
+      }
+      try {
+        await fetch(`/api/v1/videos/${videoId}/transcribe`, { method: 'POST' });
+        await selectVideo(videoId);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '离线转写';
+        }
+      }
+    }
+
+    async function exportRemakeKit(id) {
+      const r = await fetch(`/api/v1/videos/${id}/remake-kit`, { method: 'POST' });
+      const d = await r.json();
+      if (d.kit_dir) {
+        alert('二创生产包（含纯净透明底三视图、实测口播与分镜脚本）已导出至：\n' + d.kit_dir);
+      }
+    }
+
+    function openLightbox(displayUrl, slot, res, note, rawUrl, rgbaUrl) {
+      document.getElementById('lb-preview').src = displayUrl;
+      document.getElementById('lb-meta').textContent = `[${slot}] ${res} · ${note || '母版原图'}`;
+      document.getElementById('lb-raw-link').href = rawUrl || displayUrl;
+      const rgbaBtn = document.getElementById('lb-rgba-link');
+      if (rgbaUrl) {
+        rgbaBtn.href = rgbaUrl;
+        rgbaBtn.classList.remove('hidden');
+      } else {
+        rgbaBtn.classList.add('hidden');
+      }
+      document.getElementById('img-lightbox').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('img-lightbox').classList.add('hidden');
+    }
+
+    /* Multi-Sheet Table View */
+    async function loadMultiSheetTable() {
+      const r = await fetch('/api/v1/videos-table');
+      window._tableCache = await r.json();
+      renderMultiSheetTable();
+    }
+
+    function selectWebSheet(key) {
+      window._activeTableSheet = key;
+      renderMultiSheetTable();
+    }
+
+    function renderMultiSheetTable() {
+      const rows = window._tableCache || [];
+      const counts = {
+        all: rows.length,
+        ecommerce_product: rows.filter(x => x.category === 'ecommerce_product').length,
+        finance_microloan: rows.filter(x => x.category === 'finance_microloan').length,
+        short_drama: rows.filter(x => x.category === 'short_drama').length
+      };
+      const tabs = [
+        { key: 'all', label: `全部汇总 (${counts.all})` },
+        { key: 'ecommerce_product', label: `实物电商 · 三视图 (${counts.ecommerce_product})` },
+        { key: 'finance_microloan', label: `金融微贷 (${counts.finance_microloan})` },
+        { key: 'short_drama', label: `短剧投流 (${counts.short_drama})` }
+      ];
+      document.getElementById('web-sheet-tabs').innerHTML = tabs.map(t => `
+        <button type="button" class="pill-tab ${window._activeTableSheet === t.key ? 'is-active' : ''}" onclick="selectWebSheet('${t.key}')">${t.label}</button>
+      `).join('');
+
+      const onlyPlayable = document.getElementById('only-playable-chk')?.checked;
+      let list = window._activeTableSheet === 'all' ? rows : rows.filter(x => x.category === window._activeTableSheet);
+      if (onlyPlayable) list = list.filter(x => !!x.video_stream_url);
+
+      document.getElementById('web-sheet-tbody').innerHTML = list.map((r, i) => {
+        const metrics = [];
+        if (r.views != null) metrics.push(`播放 ${r.views.toLocaleString()}`);
+        if (r.likes != null) metrics.push(`赞 ${r.likes.toLocaleString()}`);
+        if (r.favorites != null) metrics.push(`藏 ${r.favorites.toLocaleString()}`);
+        if (r.active_ad_days != null) metrics.push(`在投 ${r.active_ad_days}天`);
+
+        const thumbs = (r.thumbs || []).map(t => `
+          <div class="asset-card" style="width:88px;padding:6px;"
+               onclick="openLightbox('${t.url}', '${escapeHtml(t.slot)}', '${escapeHtml(t.res)}', '${escapeHtml(t.note)}', '${t.raw_url}', '${t.rgba_url}')">
+            <div class="asset-thumb-box" style="height:68px;">
+              <img src="${t.url}" alt="${escapeHtml(t.slot)}" />
+            </div>
+            <span style="font-size:11px;font-weight:600;color:var(--c-text);">${escapeHtml(t.slot)}</span>
+          </div>
+        `).join('');
+
+        const playerCell = r.video_stream_url ? `
+          <div style="width:196px;display:flex;flex-direction:column;gap:6px;">
+            <video id="tbl-player-${r.id}" src="${r.video_stream_url}" ${r.poster_url ? `poster="${r.poster_url}"` : ''}
+                   controls preload="metadata" onplay="pauseOtherTableVideos(${r.id})"
+                   style="width:196px;height:112px;background:#0F142A;border-radius:12px;object-fit:contain;"></video>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-sm btn-tint" onclick="openVideoModal(${r.id})">大屏播放</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="switchTopLayout('split');selectVideo(${r.id})">详情</button>
+            </div>
+          </div>
+        ` : `
+          <div style="width:196px;padding:12px;border-radius:12px;background:var(--c-card);border:1px solid var(--c-border);text-align:center;color:var(--c-text-sec);font-size:12px;">
+            <div>外部广告元数据样本</div>
+            <div style="margin-top:8px;display:flex;justify-content:center;gap:6px;">
+              <a href="${r.source_url}" target="_blank" class="btn btn-sm btn-secondary">原页 ↗</a>
+              <button type="button" class="btn btn-sm btn-subtle" onclick="switchTopLayout('split');selectVideo(${r.id})">详情</button>
+            </div>
+          </div>
+        `;
+
+        const segHtml = (r.segment_items || []).map(sg => r.video_stream_url ? `
+          <button type="button" onclick="playTableVideoAt(${r.id}, ${sg.start_sec})"
+                  style="display:block;width:100%;text-align:left;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:var(--c-text-sec);font-size:12px;cursor:pointer;">
+            <strong style="color:var(--c-primary);">▶</strong> ${escapeHtml(sg.text)}
+          </button>
+        ` : `<div style="font-size:12px;color:var(--c-text-sec);">• ${escapeHtml(sg.text)}</div>`).join('');
+
+        return `
+          <tr>
+            <td style="color:var(--c-text-sec);">${i + 1}</td>
+            <td>${tierBadge(r.tier, r.score)}</td>
+            <td>${playerCell}</td>
+            <td>
+              <div style="font-weight:600;color:var(--c-text);margin-bottom:4px;">${escapeHtml(r.title)}</div>
+              <div style="font-size:12px;color:var(--c-text-sec);">${escapeHtml(r.platform)} · ${r.duration_sec ? r.duration_sec.toFixed(1) + 's' : '-'}</div>
+            </td>
+            <td style="font-size:12px;color:var(--c-text-sec);white-space:nowrap;">${metrics.map(m => `<div>${escapeHtml(m)}</div>`).join('')}</td>
+            <td>
+              ${r.viral_formula ? `<div style="font-size:12px;font-weight:600;color:var(--c-primary);margin-bottom:4px;">${escapeHtml(r.viral_formula)}</div>` : ''}
+              <div>${segHtml}</div>
+            </td>
+            <td>
+              ${r.entity_name ? `<div style="font-weight:600;color:var(--c-text);">${escapeHtml(r.entity_name)}</div><div style="font-size:12px;color:var(--c-text-sec);">${escapeHtml(r.entity_brand || '')}</div>` : '-'}
+              ${r.entity_url ? `<a href="${r.entity_url}" target="_blank" style="font-size:12px;color:var(--c-primary);text-decoration:none;font-weight:500;">官网/商店 ↗</a>` : ''}
+            </td>
+            <td><div style="display:flex;flex-wrap:wrap;gap:8px;">${thumbs}</div></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function pauseOtherTableVideos(activeId) {
+      document.querySelectorAll('video[id^="tbl-player-"]').forEach(v => {
+        if (v.id !== `tbl-player-${activeId}` && !v.paused) v.pause();
+      });
+    }
+
+    function playTableVideoAt(videoId, sec) {
+      const player = document.getElementById(`tbl-player-${videoId}`);
+      if (!player) return;
+      pauseOtherTableVideos(videoId);
+      player.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      player.currentTime = sec;
+      player.play().catch(() => {});
+    }
+
+    function openVideoModal(videoId) {
+      const row = (window._tableCache || []).find(x => x.id === videoId);
+      if (!row || !row.video_stream_url) return;
+      pauseOtherTableVideos(-1);
+      const modal = document.getElementById('video-lightbox');
+      const vlb = document.getElementById('vlb-player');
+      document.getElementById('vlb-title').textContent = `${row.tier}级 (${row.score}) · ${row.title}`;
+      vlb.src = row.video_stream_url;
+      document.getElementById('vlb-segments').innerHTML = (row.segment_items || []).map(sg => `
+        <button type="button" class="btn btn-sm btn-tint" onclick="const p=document.getElementById('vlb-player');p.currentTime=${sg.start_sec};p.play();">
+          ▶ ${sg.start_sec.toFixed(1)}s [${escapeHtml(sg.role)}]
+        </button>
+      `).join('');
+      modal.classList.remove('hidden');
+      vlb.play().catch(() => {});
+    }
+
+    function closeVideoModal() {
+      const vlb = document.getElementById('vlb-player');
+      if (vlb) {
+        vlb.pause();
+        vlb.removeAttribute('src');
+      }
+      document.getElementById('video-lightbox').classList.add('hidden');
+    }
+
+    /* Insights View */
+    async function loadInsightsView(category) {
+      window._activeInsightsCat = category || '';
+      ['', 'ecommerce_product', 'finance_microloan', 'short_drama'].forEach(c => {
+        document.getElementById('ins-cat-' + (c || 'all'))?.classList.toggle('is-active', c === window._activeInsightsCat);
+      });
+      const qs = category ? `?category=${encodeURIComponent(category)}` : '';
+      const r = await fetch('/api/v1/insights/synthesize' + qs);
+      const d = await r.json();
+      window._latestInsightsMd = d.report_markdown || '';
+
+      const p = d.pacing_benchmarks || {};
+      const kpis = [
+        { label: '统计样本量', val: `${d.total_videos} 条`, sub: `S+A级强爆款 ${(d.tier_counts?.S||0)+(d.tier_counts?.A||0)} 条` },
+        { label: '中位视频总长', val: p.median_duration_sec != null ? `${p.median_duration_sec}s` : '-', sub: '完播时长基线' },
+        { label: '前 3 秒平均切镜', val: p.avg_cuts_first_3s != null ? `${p.avg_cuts_first_3s} 次` : '-', sub: '黄金 3 秒视觉密度' },
+        { label: '全片中位镜头 ASL', val: p.median_asl_sec != null ? `${p.median_asl_sec}s` : '-', sub: '单镜头切换节奏' },
+        { label: '实测口播中位语速', val: p.median_speech_wpm != null ? `${p.median_speech_wpm} WPM` : '-', sub: `开场峰值 ${p.avg_opening_peak_db ?? '-'} dB` }
+      ];
+      document.getElementById('insights-kpi-cards').innerHTML = kpis.map(k => `
+        <div class="kpi-card">
+          <div class="kpi-label">${k.label}</div>
+          <div class="kpi-val">${k.val}</div>
+          <div class="kpi-sub">${k.sub}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('insights-hooks-list').innerHTML = (d.top_hooks || []).map(h => `
+        <button type="button" class="seg-row" style="flex-direction:column;gap:6px;" onclick="switchTopLayout('split');selectVideo(${h.video_id})">
+          <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              ${tierBadge(h.tier, h.score)}
+              <span style="font-weight:600;color:var(--c-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(h.title)}</span>
+            </div>
+            <span style="font-size:12px;color:var(--c-primary);flex-shrink:0;">${h.speech_wpm ? h.speech_wpm + ' WPM' : ''}</span>
+          </div>
+          <div style="font-size:13px;color:var(--c-text);">${escapeHtml(h.hook_first_3s_desc || '-')}</div>
+          <div style="font-size:12px;color:var(--c-text-sec);">公式：${escapeHtml(h.viral_formula || '-')}</div>
+        </button>
+      `).join('') || '<div style="color:var(--c-text-sec);font-size:13px;">暂无样本</div>';
+
+      document.getElementById('insights-clusters-list').innerHTML = (d.entity_clusters || []).map(c => `
+        <div style="padding:10px 12px;border-radius:14px;background:var(--c-card);border:1px solid var(--c-border);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="min-width:0;">
+            <div style="font-weight:600;color:var(--c-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.name)}</div>
+            <div style="font-size:12px;color:var(--c-text-sec);">关联爆款 ${c.video_count} 条 · 最高 ${c.max_score.toFixed(1)}分 · ${c.pure_cutouts ? c.pure_cutouts + '张纯净抠图' : c.approved_assets + '张原图'}</div>
+          </div>
+          ${c.url ? `<a href="${c.url}" target="_blank" class="btn btn-sm btn-secondary">详情 ↗</a>` : ''}
+        </div>
+      `).join('') || '<div style="color:var(--c-text-sec);font-size:13px;">暂无实体记录</div>';
+
+      const comp = d.compliance_summary || [];
+      document.getElementById('insights-compliance-box').innerHTML = `
+        <div style="font-size:15px;font-weight:600;color:var(--c-text);">赛道广告合规风控扫描</div>
+        ${comp.length
+          ? comp.map(x => `<div style="font-size:13px;color:var(--c-danger);background:var(--c-danger-bg);border:1px solid var(--c-danger-bd);padding:8px 12px;border-radius:12px;">${escapeHtml(x.flag)}（命中 ${x.count} 条）</div>`).join('')
+          : '<div style="font-size:13px;color:var(--c-success);">✓ 当前筛选样本未检出高危违规承诺词</div>'}
+      `;
+
+      document.getElementById('insights-md-raw').textContent = d.report_markdown || '';
+      document.getElementById('insights-saved-path').textContent = d.saved_report_path ? `已归档至 ${d.saved_report_path}` : '';
+    }
+
+    async function copyInsightsMarkdown() {
+      if (!window._latestInsightsMd) return;
+      await navigator.clipboard.writeText(window._latestInsightsMd);
+      alert('已复制完整 Markdown 简报到剪贴板');
+    }
+
+    async function runWatch72hRadar() {
+      const btn = document.getElementById('watch-radar-btn');
+      btn.disabled = true;
+      btn.textContent = '复测中...';
+      try {
+        const r = await fetch('/api/v1/watch/refresh', { method: 'POST' });
+        const d = await r.json();
+        const panel = document.getElementById('watch-radar-panel');
+        panel.classList.remove('hidden');
+        document.getElementById('watch-radar-rows').innerHTML = (d.items || []).map(it => `
+          <button type="button" class="seg-row" style="justify-content:space-between;" onclick="switchTopLayout('split');selectVideo(${it.video_id})">
+            <span style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.viral_tier}级 · ${escapeHtml(it.title)}</span>
+            <span style="font-size:12px;color:var(--c-primary);font-weight:600;flex-shrink:0;">${it.ew_per_hour_slope >= 0 ? '+' : ''}${it.ew_per_hour_slope}/hr</span>
+          </button>
+        `).join('');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '72h 黑马涨速复测';
+      }
+    }
+
+    /* Hunt & URL Ingest Submission */
+    async function submitHuntJob() {
+      const q = document.getElementById('hunt-query').value.trim();
+      if (!q) return alert('请输入搜索关键词');
+      closeHuntModal();
+      const r = await fetch('/api/v1/jobs/hunt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: q,
+          source: document.getElementById('hunt-source').value,
+          category: document.getElementById('hunt-cat').value,
+          min_tier: document.getElementById('hunt-tier').value,
+          limit: 6,
+          max_harvest: 2
+        })
+      });
+      const d = await r.json();
+      if (d.task_id) pollJobProgress(d.task_id);
+    }
+
+    async function submitUrlIngestJob() {
+      const u = document.getElementById('ingest-video-url').value.trim();
+      if (!u) return alert('请粘贴视频 URL');
+      const landing = document.getElementById('ingest-landing-url').value.trim();
+      closeHuntModal();
+      const r = await fetch('/api/v1/jobs/ingest-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          video_url: u,
+          category: document.getElementById('hunt-cat').value,
+          landing_url: landing || null
+        })
+      });
+      const d = await r.json();
+      if (d.task_id) pollJobProgress(d.task_id);
+    }
+
+    async function pollJobProgress(taskId) {
+      const banner = document.getElementById('job-live-banner');
+      banner.classList.remove('hidden');
+      banner.textContent = `采集任务 #${taskId} 已启动...`;
+      const timer = setInterval(async () => {
+        const r = await fetch('/api/v1/jobs');
+        const d = await r.json();
+        const found = (d.live_tasks || []).find(t => t.task_id === taskId);
+        if (found) {
+          banner.textContent = `[任务 #${taskId}] ${found.note}`;
+          if (found.note.startsWith('completed:') || found.note.startsWith('failed:')) {
+            clearInterval(timer);
+            await loadStats();
+            await loadVideos();
+            if (window._topLayout === 'table') await loadMultiSheetTable();
+          }
+        }
+      }, 2000);
+    }
+
+    loadStats();
+    loadVideos();
+  </script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+# Environment & secrets (NEVER commit credentials or cookies)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*cookies*.txt
+*cookies*.json
+*storage_state*.json
+
+# Local runtime data, SQLite databases & downloaded media
+data/
+output/
+exports/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Media & binary artifacts
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.m4a
+
+# Python / uv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Frontend (Vue 3 / Vite)
+web/node_modules/
+web/dist/
+node_modules/
+*.tsbuildinfo
+
+# IDE & OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.DS_Store
+Thumbs.db

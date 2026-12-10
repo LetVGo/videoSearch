@@ -1,0 +1,10 @@
+{
+  "plugins": [
+    {
+      "name": "videosearch",
+      "version": "0.1.0",
+      "description": "Viral short-video collector, SKU/App/Drama grounder, and original 3-view asset engine.",
+      "skills": ["skills/viral-video-collector"]
+    }
+  ]
+}
