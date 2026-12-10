@@ -1,0 +1,12 @@
+target-version = "py311"
+line-length = 115
+
+[lint]
+# Follow Xinying Engine baseline: E4, E7, E9, F
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+"**/__init__.py" = ["F401"]
+"src/videosearch/app.py" = ["F401"]
+"migrations/env.py" = ["F401"]
+"tests/*" = ["F401"]

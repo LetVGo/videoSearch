@@ -13,7 +13,7 @@ import httpx
 from bs4 import BeautifulSoup
 from PIL import Image
 
-from videosearch.config import settings
+from videosearch.core.config import settings
 from videosearch.grounding.master_image import (
     BROWSER_HEADERS,
     DownloadedMasterImage,
@@ -21,7 +21,6 @@ from videosearch.grounding.master_image import (
     measure_border_whiteness,
     unwrap_master_image_url,
 )
-from videosearch.grounding.product_auditor import extract_pure_product_cutout
 
 NON_MERCHANT_DOMAINS = (
     "bilibili.com",
@@ -349,32 +348,31 @@ def extract_diagrams_from_manual_pdf(
     return results
 
 
-def borrow_cutout_view_from_video_keyframes(
+def borrow_original_view_from_video_keyframes(
     keyframe_paths: list[Path],
     entity_slug: str,
-    bbox_norm: Optional[list[int]] = None,
 ) -> Optional[DownloadedMasterImage]:
-    """Last-mile fallback: take the sharpest unobscured video keyframe, isolate the physical product onto pure #FFFFFF."""
+    """Last-mile fallback: preserve the sharpest face-free original video keyframe lossless (no destructive cutout)."""
     if not keyframe_paths:
         return None
-    out_dir = settings.entities_dir / re.sub(r"[^A-Za-z0-9_.-]+", "_", entity_slug)
     best_frame = keyframe_paths[0]
-    cut = extract_pure_product_cutout(
-        best_frame,
-        bbox_norm=bbox_norm or [120, 100, 880, 900],
-        out_dir=out_dir,
-        prefix=f"vidframe_fallback_{best_frame.stem}",
-        prefer_neural_rembg=True,
-    )
-    if not cut:
+    if not best_frame.is_file():
         return None
+    out_dir = settings.entities_dir / re.sub(r"[^A-Za-z0-9_.-]+", "_", entity_slug)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dst_path = out_dir / f"vidframe_orig_{best_frame.name}"
+    shutil.copy2(best_frame, dst_path)
+    with Image.open(dst_path) as im:
+        w, h = im.size
+        wh = measure_border_whiteness(im)
+    data_root = settings.resolved_data_dir.resolve()
     return DownloadedMasterImage(
-        local_path=cut.clean_studio_abs,
-        rel_path=cut.clean_studio_rel,
+        local_path=dst_path,
+        rel_path=dst_path.relative_to(data_root).as_posix(),
         final_source_url=f"local_keyframe://{best_frame.name}",
-        width=cut.width,
-        height=cut.height,
-        border_whiteness=0.99,
+        width=w,
+        height=h,
+        border_whiteness=wh,
     )
 
 
@@ -543,25 +541,23 @@ def borrow_frames_from_unboxing_video(
                 continue
 
         scored_frames.sort(key=lambda x: x[0], reverse=True)
+        data_root = settings.resolved_data_dir.resolve()
         for pick_i, (_, fp) in enumerate(scored_frames[:max_views], start=1):
-            cut = extract_pure_product_cutout(
-                fp,
-                bbox_norm=[140, 110, 860, 890],
-                out_dir=out_dir,
-                prefix=f"unbox4k_{pick_i:02d}",
-                prefer_neural_rembg=True,
-            )
-            if cut:
-                results.append(
-                    DownloadedMasterImage(
-                        local_path=cut.clean_studio_abs,
-                        rel_path=cut.clean_studio_rel,
-                        final_source_url=f"{target.source_url}#unboxing_borrow_{pick_i}",
-                        width=cut.width,
-                        height=cut.height,
-                        border_whiteness=0.99,
-                    )
+            dst_path = out_dir / f"unbox4k_orig_{pick_i:02d}.jpg"
+            shutil.copy2(fp, dst_path)
+            with Image.open(dst_path) as im:
+                w, h = im.size
+                wh = measure_border_whiteness(im)
+            results.append(
+                DownloadedMasterImage(
+                    local_path=dst_path,
+                    rel_path=dst_path.relative_to(data_root).as_posix(),
+                    final_source_url=f"{target.source_url}#unboxing_borrow_{pick_i}",
+                    width=w,
+                    height=h,
+                    border_whiteness=wh,
                 )
+            )
 
     return results
 

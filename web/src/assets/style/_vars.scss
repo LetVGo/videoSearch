@@ -1,0 +1,35 @@
+// 心影 (Xinying) Design Tokens & Surface System
+$vs-canvas-bg: #EEF1F8;
+$vs-workspace-bg: #FFFFFF;
+$vs-subtle-bg: #F1F2F9;
+$vs-card-bg: #F7F9FC;
+
+$vs-primary: #443EF7;
+$vs-primary-hover: #5750F8;
+$vs-primary-active: #2525CF;
+$vs-primary-soft: #EBEFFF;
+$vs-brand-gradient: linear-gradient(135deg, #8715DB 0%, #443EF7 100%);
+
+$vs-text-primary: #0F142A;
+$vs-text-secondary: #646B8B;
+$vs-text-muted: #949AB8;
+
+$vs-border: #E2E4F0;
+$vs-border-strong: #CBD0E3;
+
+$vs-tier-s: #F04438;
+$vs-tier-s-bg: #FEF3F2;
+$vs-tier-a: #443EF7;
+$vs-tier-a-bg: #EBEFFF;
+$vs-tier-b: #079455;
+$vs-tier-b-bg: #ECFDF3;
+$vs-tier-c: #646B8B;
+$vs-tier-c-bg: #F1F2F9;
+
+$vs-radius-shell: 32px;
+$vs-radius-card: 18px;
+$vs-radius-control: 12px;
+$vs-radius-pill: 999px;
+
+$vs-shadow-shell: 0 10px 36px rgba(15, 20, 42, 0.045);
+$vs-shadow-card-hover: 0 10px 24px rgba(68, 62, 247, 0.08);

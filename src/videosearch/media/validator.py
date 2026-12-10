@@ -6,10 +6,8 @@ from typing import Optional
 
 import numpy as np
 from PIL import Image
-from sqlmodel import Session, select
 
-from videosearch.config import settings
-from videosearch.db.models import PromotedEntity, Video, VideoAsset
+from videosearch.core.config import settings
 
 
 @dataclass
@@ -38,11 +36,7 @@ class AssetAuditReport:
 
 
 def normalize_data_rel_path(raw_path: Optional[str | Path]) -> tuple[Optional[str], Optional[Path], bool]:
-    """Resolve a stored relative or absolute media path against `settings.resolved_data_dir`.
-
-    Auto-heals paths that accidentally omitted the `media/` prefix (e.g. `entities/...` -> `media/entities/...`).
-    Returns `(normalized_rel_posix, resolved_abs_path, was_healed)`.
-    """
+    """Resolve a stored relative or absolute media path against `settings.resolved_data_dir`."""
     if not raw_path:
         return None, None, False
 
@@ -59,13 +53,11 @@ def normalize_data_rel_path(raw_path: Optional[str | Path]) -> tuple[Optional[st
         return None, None, False
 
     rel_clean = raw_str.lstrip("/")
-    # Direct match under `data/` (expected canonical form: `media/entities/...`, `media/videos/...`)
     cand_direct = (data_root / rel_clean).resolve()
     if cand_direct.is_relative_to(data_root) and cand_direct.is_file():
         norm = cand_direct.relative_to(data_root).as_posix()
         return norm, cand_direct, (norm != raw_str)
 
-    # Auto-heal when caller passed path relative to `data/media/` (`entities/...`, `frames/...`, `videos/...`)
     cand_under_media = (media_root / rel_clean).resolve()
     if cand_under_media.is_relative_to(data_root) and cand_under_media.is_file():
         norm = cand_under_media.relative_to(data_root).as_posix()
@@ -85,10 +77,7 @@ def validate_image_asset_file(
     min_dim: int = 80,
     deep_pixel_check: bool = False,
 ) -> FileValidationResult:
-    """Verify image exists under data_dir, is not an HTML/JSON error page, and has valid dimensions.
-
-    When `deep_pixel_check=True` (used on ingestion & explicit repair), also decodes pixels to reject corrupt/blank frames.
-    """
+    """Verify image exists under data_dir, is not an HTML/JSON error page, and has valid dimensions."""
     norm_rel, abs_path, healed = normalize_data_rel_path(raw_path)
     if not norm_rel or not abs_path:
         return FileValidationResult(ok=False, error=f"文件不存在或路径越界: {raw_path}")
@@ -166,71 +155,3 @@ def validate_video_stream_file(raw_path: Optional[str | Path], min_bytes: int = 
         byte_size=size,
         healed_path=healed,
     )
-
-
-def audit_and_heal_database_assets(session: Session, auto_fix: bool = True) -> AssetAuditReport:
-    """Full-database media & 3-view integrity audit with optional path/dimension self-healing."""
-    report = AssetAuditReport()
-
-    videos = list(session.exec(select(Video)).all())
-    report.total_videos = len(videos)
-    for v in videos:
-        if not v.local_video_rel_path:
-            continue
-        vres = validate_video_stream_file(v.local_video_rel_path)
-        if vres.ok:
-            report.valid_video_files += 1
-            if auto_fix and vres.healed_path and vres.normalized_rel_path:
-                v.local_video_rel_path = vres.normalized_rel_path
-                session.add(v)
-        else:
-            report.issues.append(f"Video #{v.id} 视频流异常: {vres.error}")
-
-    assets = list(session.exec(select(VideoAsset)).all())
-    report.total_assets = len(assets)
-    for a in assets:
-        res = validate_image_asset_file(a.local_rel_path, deep_pixel_check=auto_fix)
-        if res.ok and res.normalized_rel_path:
-            report.valid_assets += 1
-            changed = False
-            if res.healed_path and a.local_rel_path != res.normalized_rel_path:
-                report.healed_assets += 1
-                if auto_fix:
-                    a.local_rel_path = res.normalized_rel_path
-                    changed = True
-            if auto_fix and (a.width_px != res.width or a.height_px != res.height):
-                a.width_px = res.width
-                a.height_px = res.height
-                changed = True
-            if changed:
-                session.add(a)
-        else:
-            report.broken_assets += 1
-            report.issues.append(f"Asset #{a.id} (slot={a.asset_slot}, path={a.local_rel_path}): {res.error}")
-            if auto_fix:
-                # Prune unrecoverable broken asset rows so UI never renders dead links
-                session.delete(a)
-
-    if auto_fix:
-        session.commit()
-
-    # Check 3-View completeness across all physical_product entities
-    phys_entities = list(
-        session.exec(select(PromotedEntity).where(PromotedEntity.entity_kind == "physical_product")).all()
-    )
-    report.total_physical_entities = len(phys_entities)
-    for ent in phys_entities:
-        ent_assets = list(session.exec(select(VideoAsset).where(VideoAsset.entity_id == ent.id)).all())
-        valid_slots = {
-            ea.asset_slot
-            for ea in ent_assets
-            if getattr(ea, "audit_status", "approved") == "approved"
-            and validate_image_asset_file(ea.clean_cutout_rel_path or ea.local_rel_path).ok
-        }
-        if {"front", "side", "back_or_detail"}.issubset(valid_slots):
-            report.complete_3view_entities += 1
-        else:
-            missing = {"front", "side", "back_or_detail"} - valid_slots
-            report.issues.append(f"Entity '{ent.canonical_name}' 缺少三视图槽位: {sorted(missing)}")
-
-    return report
