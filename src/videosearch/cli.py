@@ -18,6 +18,7 @@ from videosearch.connectors.sources import (
     YtDlpUniversalConnector,
     load_candidates_from_json_file,
 )
+from videosearch.connectors.stream_resolvers import resolve_any_single_video_url
 from videosearch.core.database import init_db
 from videosearch.core.deps import session_scope
 from videosearch.repositories.entity_repo import promoted_entity_repo
@@ -143,13 +144,13 @@ def cmd_hunt(
 
 @app.command("ingest-url")
 def cmd_ingest_url(
-    url: str = typer.Argument(..., help="Direct video URL (Bilibili / YouTube / TikTok / MP4)"),
+    url: str = typer.Argument(..., help="Direct video URL (Bilibili / YouTube / Xiaohongshu / Douyin / TikTok / Meta Ads)"),
     category: Optional[str] = typer.Option(None, "--category", "-c"),
     landing_url: Optional[str] = typer.Option(None, "--landing-url", help="Optional seller website or landing URL"),
 ) -> None:
     """Ingest a single public video URL through the full media & grounding pipeline."""
     init_db()
-    cand = YtDlpUniversalConnector().fetch_single_url(url, seed_category=category)
+    cand = resolve_any_single_video_url(url, seed_category=category)
     if not cand:
         console.print(f"[red]Failed to extract metadata from URL: {url}[/red]")
         raise typer.Exit(code=1)

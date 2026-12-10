@@ -19,6 +19,23 @@
 
 ---
 
+## 多平台采集技术路线与反爬安全机制
+
+系统对每个渠道均采用 **「免费生态/API + 自研解析引擎」双轨架构**，统一受 `DomainAntiCrawlGuard`（域名令牌桶限流 + 随机抖动 + 429/验证码熔断）与**国内外智能代理分流**（国内 B站/小红书/抖音强制直连防异地风控，国际 YouTube/Meta/TikTok 自动走代理）保护：
+
+| 平台渠道 | 自研零依赖主路线 | 免费 / 开源生态增强路线 | 视频流落盘形态 |
+| --- | --- | --- | --- |
+| **B站 (`bilibili`)** | 公开检索 + `playurl (fnval=1)` 直连流解析 | OpenCLI Bilibili 会话字幕增强 | 原生高清 `.mp4` |
+| **YouTube / Shorts (`youtube`)** | 内置最新 `yt-dlp` + `Node` JS 运行时 + 代理分流 | Google 官方 **YouTube Data API v3**（每日 10,000 免费配额） | `720p H.264 .mp4` |
+| **Meta Ad Library (`meta_ads`)** | 自研无头浏览器 GraphQL + `<video>` 视频流拦截 | 免登录公开广告资料库（含在投天数与独立站落地页） | 竖屏原生广告 `.mp4` |
+| **TikTok Top Ads (`tiktok_ads`)** | Creative Center SSR / 无头流捕获 | `yt-dlp` + OpenCLI TikTok 桥接 | 广告素材 `.mp4` |
+| **小红书 (`xiaohongshu`)** | 自研 `window.__INITIAL_STATE__` 提取 `xhscdn` 无水印 `masterUrl` | OpenCLI 桌面 Chrome 会话检索与 `xiaohongshu download` | 无水印 `xhscdn .mp4` |
+| **抖音 / TikTok (`douyin` / `tiktok`)** | 自研 `iesdouyin` `_ROUTER_DATA` / 无头 XHR `play_addr` 去水印流解析 | 开源自托管 `Evil0ctal/Douyin_TikTok_Download_API` / `TikHub` | 去水印 `.mp4` |
+
+> **合规与反爬边界**：遇到目标站点的滑块、CAPTCHA 或强制登录拦截时，`DomainAntiCrawlGuard` 立即触发冷却熔断并如实提示，绝不尝试暴力绕过验证码或内置私有签名破解算法。
+
+---
+
 ## 工程架构
 
 项目采用严格的前后端分层工程架构：

@@ -12,36 +12,23 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
+from videosearch.connectors.stream_resolvers import (
+    capture_page_html_and_streams_via_playwright,
+    discover_social_urls_via_public_search,
+    parse_compact_number,
+    resolve_douyin_or_tiktok_url,
+    resolve_xiaohongshu_url,
+)
+from videosearch.core.config import settings
+from videosearch.core.rate_limiter import AntiCrawlCircuitOpenError, anti_crawl_guard
 from videosearch.schemas.domain import RawVideoCandidate
+
+_OPENCLI_BRIDGE_OFFLINE_UNTIL: float = 0.0
 
 
 def parse_compact_count(val: Any) -> Optional[int]:
     """Parse Chinese/English compact metric strings like '12.5万', '1.3亿', '45.2K', '1.2M', '12,340' into int."""
-    if val is None or val == "":
-        return None
-    if isinstance(val, (int, float)):
-        return int(val)
-    s = str(val).strip().replace(",", "").replace("+", "").lower()
-    if not s or s in ("-", "n/a", "none", "null"):
-        return None
-    mult = 1.0
-    if s.endswith("亿"):
-        mult = 100_000_000.0
-        s = s[:-1]
-    elif s.endswith("万") or s.endswith("w"):
-        mult = 10_000.0
-        s = s[:-1]
-    elif s.endswith("k"):
-        mult = 1_000.0
-        s = s[:-1]
-    elif s.endswith("m"):
-        mult = 1_000_000.0
-        s = s[:-1]
-    try:
-        return int(round(float(s) * mult))
-    except ValueError:
-        digits = re.sub(r"[^\d]", "", s)
-        return int(digits) if digits else None
+    return parse_compact_number(val)
 
 
 def find_opencli_executable() -> Optional[str]:
@@ -52,11 +39,20 @@ def find_opencli_executable() -> Optional[str]:
     return str(win_npm) if win_npm.is_file() else None
 
 
-def run_opencli_command(args: list[str], timeout_sec: int = 35) -> tuple[list[dict[str, Any]], Optional[str]]:
-    """Invoke local OpenCLI adapter (`-f json`) and return `(rows, diagnostic_error)`."""
+def is_opencli_bridge_offline() -> bool:
+    return time.monotonic() < _OPENCLI_BRIDGE_OFFLINE_UNTIL
+
+
+def run_opencli_command(args: list[str], timeout_sec: int = 18) -> tuple[list[dict[str, Any]], Optional[str]]:
+    """Invoke local OpenCLI adapter (`-f json`) with fast Browser-Bridge circuit-breaker."""
+    global _OPENCLI_BRIDGE_OFFLINE_UNTIL
+
+    if is_opencli_bridge_offline():
+        return [], "OpenCLI Chrome 扩展当前未连接，已自动切换至自研无头解析路线"
+
     exe = find_opencli_executable()
     if not exe:
-        return [], "未检测到本机 opencli，请安装 @jackwener/opencli 并启用 Chrome 扩展"
+        return [], "未检测到本机 opencli，已自动切换至自研解析路线"
 
     cmd = [exe, *args, "-f", "json"]
     try:
@@ -70,15 +66,17 @@ def run_opencli_command(args: list[str], timeout_sec: int = 35) -> tuple[list[di
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return [], "opencli 调用超时：请确认桌面 Chrome 已打开且 OpenCLI Browser Bridge 已连接"
+        _OPENCLI_BRIDGE_OFFLINE_UNTIL = time.monotonic() + 180.0
+        return [], "opencli 桥接超时，已自动熔断并切换至自研无头解析路线"
     except Exception as exc:
         return [], f"opencli 调用异常: {exc}"
 
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    if proc.returncode == 69 or "BROWSER_CONNECT" in combined or "extension not connected" in combined.lower():
+        _OPENCLI_BRIDGE_OFFLINE_UNTIL = time.monotonic() + 180.0
+        return [], "OpenCLI Browser Bridge 未连接（Chrome 未开启扩展），已自动切换至自研解析路线"
     if "AUTH_REQUIRED" in combined or "not logged in" in combined.lower():
-        return [], "需要登录态 (AUTH_REQUIRED)：请先在桌面 Chrome 浏览器中登录对应平台一次，OpenCLI 将自动复用会话"
-    if "extension" in combined.lower() and "connect" in combined.lower() and proc.returncode != 0:
-        return [], "OpenCLI 尚未连接到 Chrome 扩展：请保持 Chrome 打开状态后重试"
+        return [], "OpenCLI 会话未登录对应平台 (AUTH_REQUIRED)，已尝试自研公开路线补位"
 
     raw = (proc.stdout or "").strip()
     if not raw:
@@ -109,40 +107,79 @@ def run_opencli_command(args: list[str], timeout_sec: int = 35) -> tuple[list[di
 
 
 class OpenCLISocialConnector:
-    """Zero-reverse-engineering connector for Douyin, Xiaohongshu, and TikTok via local OpenCLI browser session."""
+    """Dual-engine social connector for Xiaohongshu, Douyin, and TikTok:
+    - Tier 1: Local OpenCLI Browser Bridge when active (zero signature reverse-engineering).
+    - Tier 2: Self-owned SSR/__INITIAL_STATE__/Playwright stream resolver + public index discovery fallback.
+    """
 
     def __init__(self, platform: str = "douyin") -> None:
         self.platform = platform.lower()  # douyin | xiaohongshu | tiktok
-        self.name = f"opencli_{self.platform}"
+        self.name = f"social_{self.platform}"
         self.last_diagnostic: Optional[str] = None
 
     def discover(
         self,
         query: str,
-        limit: int = 10,
+        limit: int = 8,
         seed_category: Optional[str] = None,
     ) -> list[RawVideoCandidate]:
         if self.platform not in ("douyin", "xiaohongshu", "tiktok"):
-            raise ValueError(f"Unsupported OpenCLI social platform: {self.platform}")
+            raise ValueError(f"Unsupported social platform: {self.platform}")
 
+        domain_key = f"{self.platform}.com"
+        anti_crawl_guard.acquire(domain_key)
+
+        # 1. Try OpenCLI first if Browser Bridge is online
         rows, err = run_opencli_command(
             [self.platform, "search", query, "--limit", str(limit), "--window", "background"],
-            timeout_sec=40,
+            timeout_sec=18,
         )
         self.last_diagnostic = err
-        if not rows:
-            return []
 
         candidates: list[RawVideoCandidate] = []
-        for idx, row in enumerate(rows[:limit], start=1):
-            cand = self._map_row(row, idx, seed_category=seed_category)
-            if cand:
-                # For Xiaohongshu top hits, optionally enrich full note body via xsec_token URL (per agent-reach spec)
-                if self.platform == "xiaohongshu" and len(candidates) < 4 and "xsec_token=" in cand.source_url:
-                    self._enrich_xhs_note_in_place(cand)
-                    time.sleep(1.5)  # Respect agent-reach 2s anti-rate-limit guidance
-                candidates.append(cand)
-        return candidates
+        if rows:
+            for idx, row in enumerate(rows[:limit], start=1):
+                cand = self._map_row(row, idx, seed_category=seed_category)
+                if cand:
+                    if self.platform == "xiaohongshu" and len(candidates) < 4 and cand.source_url.startswith("http"):
+                        self._enrich_xhs_note_and_stream(cand)
+                    elif self.platform in ("douyin", "tiktok") and len(candidates) < 3 and cand.source_url.startswith("http"):
+                        self._enrich_douyin_tiktok_stream(cand)
+                    candidates.append(cand)
+            if candidates:
+                anti_crawl_guard.report_success(domain_key)
+                return candidates
+
+        # 2. Self-Owned Fallback Route when OpenCLI Bridge is offline or unauthenticated
+        return self._discover_via_self_owned_route(query, limit=limit, seed_category=seed_category)
+
+    def _discover_via_self_owned_route(
+        self,
+        query: str,
+        limit: int = 6,
+        seed_category: Optional[str] = None,
+    ) -> list[RawVideoCandidate]:
+        discovered_urls = discover_social_urls_via_public_search(self.platform, query, limit=limit)
+        out: list[RawVideoCandidate] = []
+        for u in discovered_urls:
+            try:
+                if self.platform == "xiaohongshu":
+                    cand = resolve_xiaohongshu_url(u, seed_category=seed_category)
+                else:
+                    cand = resolve_douyin_or_tiktok_url(u, seed_category=seed_category)
+                if cand:
+                    out.append(cand)
+            except AntiCrawlCircuitOpenError as exc:
+                self.last_diagnostic = str(exc)
+                break
+            except Exception:
+                continue
+
+        if not out and not self.last_diagnostic:
+            self.last_diagnostic = (
+                f"{self.platform} 站内搜索需登录态；如需批量站内搜索，请打开桌面 Chrome 并启用 OpenCLI 扩展，或直接粘贴单视频分享链接直采。"
+            )
+        return out
 
     def _map_row(
         self,
@@ -186,27 +223,47 @@ class OpenCLISocialConnector:
             shares=shares,
         )
 
-    def _enrich_xhs_note_in_place(self, cand: RawVideoCandidate) -> None:
-        detail_rows, _ = run_opencli_command(
-            ["xiaohongshu", "note", cand.source_url, "--window", "background"],
-            timeout_sec=25,
-        )
-        if not detail_rows:
-            return
-        d = detail_rows[0]
-        body = str(d.get("content") or d.get("desc") or "").strip()
-        if body:
-            cand.description = body
-        favs = parse_compact_count(d.get("collected_count") or d.get("favorites") or d.get("collects"))
-        if favs is not None:
-            cand.favorites = favs
-        comms = parse_compact_count(d.get("comment_count") or d.get("comments"))
-        if comms is not None:
-            cand.comments = comms
-        uid = str(d.get("user_id") or d.get("author_id") or "").strip()
-        if uid:
-            cand.creator_id = uid
-            cand.creator_profile_url = f"https://www.xiaohongshu.com/user/profile/{uid}"
+    def _enrich_xhs_note_and_stream(self, cand: RawVideoCandidate) -> None:
+        # First try self-owned __INITIAL_STATE__ stream parser to capture direct xhscdn .mp4
+        try:
+            resolved = resolve_xiaohongshu_url(cand.source_url, seed_category=cand.seed_category)
+            if resolved:
+                cand.download_url = resolved.download_url or cand.download_url
+                cand.description = resolved.description or cand.description
+                cand.favorites = resolved.favorites if resolved.favorites is not None else cand.favorites
+                cand.comments = resolved.comments if resolved.comments is not None else cand.comments
+                cand.creator_profile_url = resolved.creator_profile_url or cand.creator_profile_url
+                if cand.download_url:
+                    return
+        except Exception:
+            pass
+
+        if "xsec_token=" in cand.source_url and not is_opencli_bridge_offline():
+            detail_rows, _ = run_opencli_command(
+                ["xiaohongshu", "note", cand.source_url, "--window", "background"],
+                timeout_sec=18,
+            )
+            if detail_rows:
+                d = detail_rows[0]
+                body = str(d.get("content") or d.get("desc") or "").strip()
+                if body:
+                    cand.description = body
+                favs = parse_compact_count(d.get("collected_count") or d.get("favorites") or d.get("collects"))
+                if favs is not None:
+                    cand.favorites = favs
+                uid = str(d.get("user_id") or d.get("author_id") or "").strip()
+                if uid:
+                    cand.creator_id = uid
+                    cand.creator_profile_url = f"https://www.xiaohongshu.com/user/profile/{uid}"
+
+    def _enrich_douyin_tiktok_stream(self, cand: RawVideoCandidate) -> None:
+        try:
+            resolved = resolve_douyin_or_tiktok_url(cand.source_url, seed_category=cand.seed_category)
+            if resolved and resolved.download_url:
+                cand.download_url = resolved.download_url
+                cand.duration_sec = resolved.duration_sec or cand.duration_sec
+        except Exception:
+            pass
 
     @staticmethod
     def _extract_video_id(url: str, fallback: str) -> str:
@@ -220,7 +277,7 @@ class OpenCLISocialConnector:
 
 
 class MetaAdLibraryConnector:
-    """Public Meta Ad Library video creative connector (parses active longevity days, collation variants & landing URLs)."""
+    """Public Meta Ad Library video creative connector (SSR + Self-Owned Playwright GraphQL/<video> stream capture)."""
 
     name = "meta_ad_library"
 
@@ -238,48 +295,72 @@ class MetaAdLibraryConnector:
             f"https://www.facebook.com/ads/library/?active_status=active&ad_type=all"
             f"&country={self.country}&q={quote(query)}&media_type=video"
         )
-        html_or_json = self._fetch_page_payload(ad_lib_url)
-        if not html_or_json:
+        html_or_json, captured_mp4s = self._fetch_page_payload(ad_lib_url)
+        if not html_or_json and not captured_mp4s:
             return []
-        return self.parse_meta_relay_payload(html_or_json, limit=limit, seed_category=seed_category)
+        cands = self.parse_meta_relay_payload(html_or_json, limit=limit, seed_category=seed_category)
+        for idx, cand in enumerate(cands):
+            if not cand.download_url and idx < len(captured_mp4s):
+                cand.download_url = captured_mp4s[idx]
+        return cands
 
-    def _fetch_page_payload(self, url: str) -> str:
-        # 1) Try direct public HTTP GET first
+    def _fetch_page_payload(self, url: str) -> tuple[str, list[str]]:
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
             "Accept-Language": "en-US,en;q=0.9",
         }
+        proxy = settings.get_outbound_proxy(url)
         try:
-            with httpx.Client(timeout=20.0, follow_redirects=True, headers=headers) as client:
+            anti_crawl_guard.acquire("facebook.com")
+            with httpx.Client(timeout=18.0, follow_redirects=True, headers=headers, proxy=proxy) as client:
                 r = client.get(url)
                 if r.status_code == 200 and "ad_archive_id" in r.text:
-                    return r.text
+                    anti_crawl_guard.report_success("facebook.com")
+                    return r.text, []
+        except AntiCrawlCircuitOpenError as exc:
+            self.last_diagnostic = str(exc)
+            return "", []
         except Exception:
             pass
 
-        # 2) Fallback: read live rendered DOM/HTML via OpenCLI browser bridge if Chrome is running
+        # Self-Owned Playwright GraphQL + <video> network interceptor (zero login required on Meta Ad Library)
+        try:
+            blob, mp4s = capture_page_html_and_streams_via_playwright(url, domain_key="facebook.com", wait_ms=5000)
+            if blob or mp4s:
+                return blob, mp4s
+        except AntiCrawlCircuitOpenError as exc:
+            self.last_diagnostic = str(exc)
+            return "", []
+
+        # Final fallback: OpenCLI browser session (with required `<session>` positional & clean tab close)
         exe = find_opencli_executable()
-        if exe:
+        if exe and not is_opencli_bridge_offline():
             try:
-                subprocess.run([exe, "browser", "open", url], capture_output=True, timeout=20, check=False)
+                subprocess.run(
+                    [exe, "browser", "vs_ads", "open", url, "--window", "background"],
+                    capture_output=True,
+                    timeout=18,
+                    check=False,
+                )
                 time.sleep(3.5)
                 proc = subprocess.run(
-                    [exe, "browser", "eval", "document.documentElement.outerHTML"],
+                    [exe, "browser", "vs_ads", "eval", "document.documentElement.outerHTML"],
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=20,
+                    timeout=18,
                     check=False,
                 )
-                if proc.stdout:
-                    return proc.stdout
+                return proc.stdout or "", []
             except Exception as exc:
-                self.last_diagnostic = f"Meta Ad Library 浏览器桥接读取失败: {exc}"
-        return ""
+                self.last_diagnostic = f"Meta Ad Library 采集异常: {exc}"
+            finally:
+                subprocess.run([exe, "browser", "vs_ads", "close"], capture_output=True, timeout=8, check=False)
+        return "", []
 
     @classmethod
     def parse_meta_relay_payload(
@@ -288,19 +369,20 @@ class MetaAdLibraryConnector:
         limit: int = 8,
         seed_category: Optional[str] = None,
     ) -> list[RawVideoCandidate]:
-        """Extract structured ad cards from Meta Ad Library SSR Relay JSON or DOM text."""
+        """Extract structured ad cards from Meta Ad Library SSR Relay JSON or GraphQL response text."""
+        if not raw_text:
+            return []
         now_ts = int(datetime.now(timezone.utc).timestamp())
         candidates: list[RawVideoCandidate] = []
         seen_ids: set[str] = set()
 
-        # Match `"ad_archive_id":"12345"` blocks inside Meta's SSR JSON script payloads
         for m in re.finditer(r'"ad_archive_id"\s*:\s*"(\d{8,})"', raw_text):
             ad_id = m.group(1)
             if ad_id in seen_ids:
                 continue
             seen_ids.add(ad_id)
 
-            window = raw_text[max(0, m.start() - 600) : min(len(raw_text), m.end() + 3600)]
+            window = raw_text[max(0, m.start() - 800) : min(len(raw_text), m.end() + 4800)]
             page_name_m = re.search(r'"page_name"\s*:\s*"([^"]+)"', window)
             page_id_m = re.search(r'"page_id"\s*:\s*"(\d+)"', window)
             start_m = re.search(r'"start_date"\s*:\s*(\d{9,11})', window)
@@ -331,7 +413,7 @@ class MetaAdLibraryConnector:
                     platform="meta_ad_library",
                     platform_video_id=ad_id,
                     source_url=f"https://www.facebook.com/ads/library/?id={ad_id}",
-                    direct_media_url=direct_mp4,
+                    download_url=direct_mp4,
                     landing_page_url=landing_url,
                     title=body_txt[:180],
                     description=body_txt,
@@ -359,7 +441,7 @@ class MetaAdLibraryConnector:
 
 
 class TikTokTopAdsConnector:
-    """TikTok Creative Center Top Ads public inspiration connector."""
+    """TikTok Creative Center Top Ads public inspiration connector (SSR + Playwright XHR/<video> capture)."""
 
     name = "tiktok_top_ads"
 
@@ -380,38 +462,40 @@ class TikTokTopAdsConnector:
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
         }
+        proxy = settings.get_outbound_proxy(cc_url)
         raw_html = ""
+        captured_mp4s: list[str] = []
+
         try:
-            with httpx.Client(timeout=20.0, follow_redirects=True, headers=headers) as client:
+            anti_crawl_guard.acquire("tiktok.com")
+            with httpx.Client(timeout=18.0, follow_redirects=True, headers=headers, proxy=proxy) as client:
                 r = client.get(cc_url)
                 if r.status_code == 200:
                     raw_html = r.text
+        except AntiCrawlCircuitOpenError as exc:
+            self.last_diagnostic = str(exc)
+            return []
         except Exception:
             pass
 
-        if "material_list" not in raw_html:
-            exe = find_opencli_executable()
-            if exe:
-                try:
-                    subprocess.run([exe, "browser", "open", cc_url], capture_output=True, timeout=20, check=False)
-                    time.sleep(3.5)
-                    proc = subprocess.run(
-                        [exe, "browser", "eval", "document.documentElement.outerHTML"],
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                        timeout=20,
-                        check=False,
-                    )
-                    raw_html = proc.stdout or raw_html
-                except Exception as exc:
-                    self.last_diagnostic = f"TikTok Creative Center 浏览器桥接异常: {exc}"
+        cands = self.parse_creative_center_payload(raw_html, limit=limit, seed_category=seed_category)
+        if not cands:
+            try:
+                raw_html, captured_mp4s = capture_page_html_and_streams_via_playwright(
+                    cc_url, domain_key="tiktok.com", wait_ms=4500
+                )
+                cands = self.parse_creative_center_payload(raw_html, limit=limit, seed_category=seed_category)
+                for idx, c in enumerate(cands):
+                    if not c.download_url and idx < len(captured_mp4s):
+                        c.download_url = captured_mp4s[idx]
+            except AntiCrawlCircuitOpenError as exc:
+                self.last_diagnostic = str(exc)
+                return []
 
-        return self.parse_creative_center_payload(raw_html, limit=limit, seed_category=seed_category)
+        return cands
 
     @classmethod
     def parse_creative_center_payload(
@@ -422,15 +506,24 @@ class TikTokTopAdsConnector:
     ) -> list[RawVideoCandidate]:
         if not raw_html:
             return []
+        materials: list[dict[str, Any]] = []
         m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', raw_html, re.S)
-        if not m:
-            return []
-        try:
-            next_data = json.loads(m.group(1))
-        except Exception:
-            return []
+        if m:
+            try:
+                materials = cls._find_materials_list(json.loads(m.group(1)))
+            except Exception:
+                pass
 
-        materials = cls._find_materials_list(next_data)
+        # Also scan intercepted XHR JSON chunks for `materials` array
+        if not materials:
+            for xm in re.finditer(r'\{"code"\s*:\s*0[^{]*?"materials"\s*:\s*\[.*?\}\s*\}', raw_html, re.S):
+                try:
+                    materials = cls._find_materials_list(json.loads(xm.group(0)))
+                    if materials:
+                        break
+                except Exception:
+                    continue
+
         out: list[RawVideoCandidate] = []
         for item in materials[:limit]:
             mat_id = str(item.get("id") or item.get("material_id") or "")
@@ -451,7 +544,7 @@ class TikTokTopAdsConnector:
                     platform="tiktok_creative_center",
                     platform_video_id=mat_id,
                     source_url=f"https://ads.tiktok.com/business/creativecenter/topads/{mat_id}/pc/en",
-                    direct_media_url=str(mp4_url) if mp4_url else None,
+                    download_url=str(mp4_url) if mp4_url else None,
                     landing_page_url=landing,
                     title=title[:200],
                     description=title,
