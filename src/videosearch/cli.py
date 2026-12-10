@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Optional
 
@@ -8,9 +7,7 @@ import typer
 import uvicorn
 from rich.console import Console
 from rich.table import Table
-from sqlmodel import select
 
-from videosearch.agents.analyst import commit_analysis_to_db
 from videosearch.connectors.opencli_and_ads import (
     MetaAdLibraryConnector,
     OpenCLISocialConnector,
@@ -21,27 +18,34 @@ from videosearch.connectors.sources import (
     YtDlpUniversalConnector,
     load_candidates_from_json_file,
 )
-from videosearch.db.models import PromotedEntity, Video, ViralEvaluation
-from videosearch.db.session import get_session, init_db
-from videosearch.exporters.excel_exporter import export_videos_to_excel
-from videosearch.exporters.remake_kit_exporter import export_remake_kit
-from videosearch.grounding.entity_resolver import (
+from videosearch.core.database import init_db
+from videosearch.core.deps import session_scope
+from videosearch.repositories.entity_repo import promoted_entity_repo
+from videosearch.repositories.video_repo import video_repo, viral_eval_repo
+from videosearch.schemas.domain import CreativeAnalysisPayload
+from videosearch.services.analysis.service import (
+    commit_analysis_to_db,
+    discover_with_adaptive_replenish,
+    refresh_watch_72h_queue,
+    synthesize_viral_insights,
+)
+from videosearch.services.collection.service import run_funnel_ingestion
+from videosearch.services.export.service import export_remake_kit, export_videos_to_excel
+from videosearch.services.grounding.service import (
+    EntityGalleryAuditPayload,
+    apply_entity_gallery_audit,
+    build_entity_audit_contact_sheet,
     ground_app_entity,
     ground_physical_product_by_query,
     ground_physical_product_from_url,
-)
-from videosearch.grounding.product_auditor import (
-    EntityGalleryAuditPayload,
-    apply_entity_audit_and_cutout,
-    build_entity_audit_contact_sheet,
     try_audit_entity_via_external_vlm,
 )
-from videosearch.pipeline import run_funnel_ingestion
-from videosearch.schemas.domain import CreativeAnalysisPayload
+from videosearch.services.media_health.service import audit_and_heal_database_assets
+from videosearch.services.video.service import enrich_video_asr_ocr_qr
 
 app = typer.Typer(
     name="videosearch",
-    help="VideoSearch CLI: Viral short-video hunter, anti-guessing entity grounder, and original 3-view/App UI pack engine.",
+    help="VideoSearch CLI: Viral short-video hunter, anti-guessing entity grounder, and original 3-view / App UI pack engine.",
     no_args_is_help=True,
 )
 console = Console()
@@ -49,9 +53,9 @@ console = Console()
 
 @app.command("init-db")
 def cmd_init_db() -> None:
-    """Initialize SQLite WAL database (9 SQLModel tables + FTS5 full-text index)."""
+    """Initialize SQLite WAL database (9 SQLAlchemy 2.0 ORM tables + FTS5 full-text index)."""
     init_db()
-    console.print("[bold green]Database initialized successfully (9 tables + FTS5 ready).[/bold green]")
+    console.print("[bold green]Database initialized successfully (9 ORM tables + FTS5 ready).[/bold green]")
 
 
 @app.command("hunt")
@@ -70,9 +74,7 @@ def cmd_hunt(
     max_rounds: int = typer.Option(2, "--max-rounds", help="Hunter adaptive query expansion rounds (1..3)"),
     no_download: bool = typer.Option(False, "--no-download", help="Skip MP4 download (metadata only)"),
 ) -> None:
-    """Run 3-Stage Funnel: Hunter Adaptive Discovery -> Viral Gate -> Download, SenseVoice ASR, QR & Auto-Ground."""
-    from videosearch.agents.hunter import discover_with_adaptive_replenish
-
+    """Run 3-Stage Funnel: Hunter Adaptive Discovery -> Viral Gate -> Download, SenseVoice ASR, OCR, QR & Auto-Ground."""
     init_db()
     console.print(
         f"[cyan]Stage 1 Hunter Discovery:[/cyan] source={source} query='{query}' limit={limit} max_rounds={max_rounds}"
@@ -122,9 +124,9 @@ def cmd_hunt(
         console.print("[yellow]No candidates returned from connector.[/yellow]")
         raise typer.Exit(code=0)
 
-    with get_session() as session:
+    with session_scope() as db:
         summary = run_funnel_ingestion(
-            session,
+            db,
             candidates,
             query_prompt=f"{source}:{query}",
             min_viral_tier=min_tier,
@@ -154,9 +156,9 @@ def cmd_ingest_url(
     if landing_url:
         cand.landing_page_url = landing_url
 
-    with get_session() as session:
+    with session_scope() as db:
         summary = run_funnel_ingestion(
-            session,
+            db,
             [cand],
             query_prompt=f"url:{url}",
             min_viral_tier="C",
@@ -176,9 +178,9 @@ def cmd_ingest_json(
     """Ingest a batch of ad/viral video records from JSON/JSONL."""
     init_db()
     candidates = load_candidates_from_json_file(json_path)
-    with get_session() as session:
+    with session_scope() as db:
         summary = run_funnel_ingestion(
-            session,
+            db,
             candidates,
             query_prompt=f"json:{json_path.name}",
             min_viral_tier=min_tier,
@@ -197,14 +199,14 @@ def cmd_ground_product(
     url: str = typer.Option(..., "--url", "-u", help="Seller official website, Shopify product URL, or Bio Linktree"),
     note: str = typer.Option("卖家主页/官网穿透核验", "--note"),
 ) -> None:
-    """Run 4-Tier anti-fragile product extractor & master original 3-View + Real-Shot packager."""
+    """Run 4-Tier anti-fragile product extractor & authentic master original 3-View + Real-Shot packager."""
     init_db()
-    with get_session() as session:
-        video = session.get(Video, video_id)
+    with session_scope() as db:
+        video = video_repo.get_by_id(db, video_id)
         if not video:
             console.print(f"[red]Video {video_id} not found.[/red]")
             raise typer.Exit(code=1)
-        ent = ground_physical_product_from_url(session, video, url, evidence_note=note)
+        ent = ground_physical_product_from_url(db, video, url, evidence_note=note)
         if not ent:
             console.print("[yellow]Could not resolve structured product from URL.[/yellow]")
             raise typer.Exit(code=1)
@@ -220,14 +222,14 @@ def cmd_ground_query(
     query: str = typer.Option(..., "--query", "-q", help="Product model/name extracted from video OCR or speech"),
     brand: Optional[str] = typer.Option(None, "--brand", "-b", help="Brand clue if known"),
 ) -> None:
-    """Auto-search official brand product page from video model clues, then run 3-view & fallback grounding."""
+    """Auto-search official brand product page from video model clues, then run original 3-view & fallback grounding."""
     init_db()
-    with get_session() as session:
-        video = session.get(Video, video_id)
+    with session_scope() as db:
+        video = video_repo.get_by_id(db, video_id)
         if not video:
             console.print(f"[red]Video {video_id} not found.[/red]")
             raise typer.Exit(code=1)
-        ent = ground_physical_product_by_query(session, video, product_query=query, brand_hint=brand)
+        ent = ground_physical_product_by_query(db, video, product_query=query, brand_hint=brand)
         if not ent:
             console.print(f"[yellow]Could not auto-discover official product page for '{brand or ''} {query}'.[/yellow]")
             raise typer.Exit(code=1)
@@ -240,28 +242,28 @@ def cmd_ground_query(
 def cmd_render_audit_sheet(
     entity_id: int = typer.Option(..., "--entity-id", "-e"),
 ) -> None:
-    """Render 0..1000 coordinate-ruler audit contact sheet for VLM / Host-Agent product audit & pure cutout."""
+    """Render candidate original-image contact sheet for VLM / human non-product clutter screening."""
     init_db()
-    with get_session() as session:
-        sheet = build_entity_audit_contact_sheet(session, entity_id)
+    with session_scope() as db:
+        sheet = build_entity_audit_contact_sheet(db, entity_id)
         if not sheet:
             console.print(f"[red]No valid assets found for Entity #{entity_id}.[/red]")
             raise typer.Exit(code=1)
-    console.print(f"[bold green]Audit ruler contact sheet saved to:[/bold green] {sheet}")
+    console.print(f"[bold green]Audit contact sheet saved to:[/bold green] {sheet}")
 
 
 @app.command("commit-image-audit")
 def cmd_commit_image_audit(
     audit_file: Path = typer.Option(..., "--file", "-f", exists=True, help="JSON matching EntityGalleryAuditPayload"),
 ) -> None:
-    """Apply VLM / Host-Agent non-product rejection & generate pure product RGBA + white-bg 3-view cutouts."""
+    """Apply VLM / Host-Agent non-product clutter rejection while keeping 100% unmodified original images."""
     init_db()
     payload = EntityGalleryAuditPayload.model_validate_json(audit_file.read_text(encoding="utf-8"))
-    with get_session() as session:
-        stats = apply_entity_audit_and_cutout(session, payload)
+    with session_scope() as db:
+        stats = apply_entity_gallery_audit(db, payload)
     console.print(
-        f"[bold green]Entity #{payload.entity_id} Audit & Cutout Complete:[/bold green] "
-        f"Approved={stats['approved']} | Rejected Non-Product={stats['rejected']} | Pure Cutouts={stats['cutouts_generated']}"
+        f"[bold green]Entity #{payload.entity_id} Original Gallery Screening Complete:[/bold green] "
+        f"Approved={stats['approved']} | Rejected Non-Product={stats['rejected']}"
     )
 
 
@@ -269,15 +271,15 @@ def cmd_commit_image_audit(
 def cmd_audit_entity_vlm(
     entity_id: int = typer.Option(..., "--entity-id", "-e"),
 ) -> None:
-    """Run external VLM API (when configured in .env) to audit product gallery and generate pure cutouts."""
+    """Run external VLM API (when configured in .env) to screen product gallery for non-product clutter."""
     init_db()
-    with get_session() as session:
-        payload = try_audit_entity_via_external_vlm(session, entity_id)
+    with session_scope() as db:
+        payload = try_audit_entity_via_external_vlm(db, entity_id)
         if not payload:
             console.print("[yellow]External VLM API not configured or returned empty; use render-audit-sheet + commit-image-audit.[/yellow]")
             raise typer.Exit(code=1)
-        stats = apply_entity_audit_and_cutout(session, payload)
-    console.print(f"[bold green]VLM Audit Complete:[/bold green] {stats}")
+        stats = apply_entity_gallery_audit(db, payload)
+    console.print(f"[bold green]VLM Gallery Screening Complete:[/bold green] {stats}")
 
 
 @app.command("ground-app")
@@ -289,13 +291,13 @@ def cmd_ground_app(
 ) -> None:
     """Resolve an App or Short Drama via official Apple App Store API (1024px Icon + Store UI Screenshots)."""
     init_db()
-    with get_session() as session:
-        video = session.get(Video, video_id)
+    with session_scope() as db:
+        video = video_repo.get_by_id(db, video_id)
         if not video:
             console.print(f"[red]Video {video_id} not found.[/red]")
             raise typer.Exit(code=1)
         ent = ground_app_entity(
-            session,
+            db,
             video,
             term,
             country=country,
@@ -320,12 +322,12 @@ def cmd_commit_analysis(
     """Commit a Host Agent multimodal breakdown JSON (Zero-Key Codex/Antigravity Skill workflow)."""
     init_db()
     payload = CreativeAnalysisPayload.model_validate_json(payload_file.read_text(encoding="utf-8"))
-    with get_session() as session:
-        video = session.get(Video, video_id)
+    with session_scope() as db:
+        video = video_repo.get_by_id(db, video_id)
         if not video:
             console.print(f"[red]Video {video_id} not found.[/red]")
             raise typer.Exit(code=1)
-        commit_analysis_to_db(session, video, payload, model_name=model_name)
+        commit_analysis_to_db(db, video, payload, model_name=model_name)
     console.print(f"[bold green]Committed multimodal breakdown for Video #{video_id}.[/bold green]")
 
 
@@ -336,8 +338,8 @@ def cmd_export(
 ) -> None:
     """Export categorized multi-sheet Excel workbook with embedded master original thumbnails."""
     init_db()
-    with get_session() as session:
-        out_path = export_videos_to_excel(session, output_path=output, category_filter=category)
+    with session_scope() as db:
+        out_path = export_videos_to_excel(db, output_path=output, category_filter=category)
     console.print(f"[bold green]Excel report exported to:[/bold green] {out_path}")
 
 
@@ -347,8 +349,8 @@ def cmd_remake_kit(
 ) -> None:
     """Export an actionable AI Remake / Shooting Kit folder for a viral video."""
     init_db()
-    with get_session() as session:
-        kit_dir = export_remake_kit(session, video_id)
+    with session_scope() as db:
+        kit_dir = export_remake_kit(db, video_id)
     if not kit_dir:
         console.print(f"[red]Video {video_id} not found.[/red]")
         raise typer.Exit(code=1)
@@ -359,8 +361,11 @@ def cmd_remake_kit(
 def cmd_list() -> None:
     """Display ingested viral videos, scores, pacing DNA, and grounded entities in terminal."""
     init_db()
-    with get_session() as session:
-        videos = list(session.exec(select(Video)).all())
+    with session_scope() as db:
+        videos = video_repo.list_all(db)
+        eval_map = viral_eval_repo.map_by_video_id(db)
+        ent_map = promoted_entity_repo.map_by_id(db)
+
         table = Table(title=f"VideoSearch Local Library ({len(videos)} videos)")
         table.add_column("ID", justify="right", style="cyan")
         table.add_column("Tier(Score)", justify="center", style="bold magenta")
@@ -370,8 +375,8 @@ def cmd_list() -> None:
         table.add_column("Grounded Entity (Kind)", style="yellow", max_width=32)
 
         for v in videos:
-            ev = session.exec(select(ViralEvaluation).where(ViralEvaluation.video_id == v.id)).first()
-            ent = session.get(PromotedEntity, v.promoted_entity_id) if v.promoted_entity_id else None
+            ev = eval_map.get(v.id) if v.id is not None else None
+            ent = ent_map.get(v.promoted_entity_id) if v.promoted_entity_id else None
             tier_txt = f"{ev.viral_tier} ({ev.viral_score:.1f})" if ev else "-"
             dur_txt = f"{v.duration_sec or 0:.1f}s / {v.avg_shot_len_sec or '-'}s"
             ent_txt = f"{ent.canonical_name} [{ent.entity_kind}]" if ent else "-"
@@ -383,12 +388,10 @@ def cmd_list() -> None:
 def cmd_verify_assets(
     fix: bool = typer.Option(True, "--fix/--no-fix", help="Auto-heal relative prefixes and prune corrupt rows"),
 ) -> None:
-    """Run 4-layer closed-loop verification on all downloaded MP4s, keyframes, 3-views, and App Store originals."""
-    from videosearch.media.validator import audit_and_heal_database_assets
-
+    """Run closed-loop verification on all downloaded MP4s, keyframes, original 3-views, and App Store originals."""
     init_db()
-    with get_session() as session:
-        rep = audit_and_heal_database_assets(session, auto_fix=fix)
+    with session_scope() as db:
+        rep = audit_and_heal_database_assets(db, auto_fix=fix)
 
     status_color = "bold green" if rep.broken_assets == 0 else "bold yellow"
     console.print(
@@ -407,85 +410,25 @@ def cmd_verify_assets(
 def cmd_transcribe(
     video_id: Optional[int] = typer.Option(None, "--video-id", "-v", help="Specific video ID (omit to run on all local MP4s)"),
 ) -> None:
-    """Run native subtitle + SenseVoiceSmall offline ONNX ASR & QR scan across local MP4 videos."""
-    from videosearch.config import settings
-    from videosearch.db.models import VideoAnalysis, VideoAsset, VideoSegment
-    from videosearch.db.session import sync_video_fts
-    from videosearch.media.asr import align_asr_to_segment_window, transcribe_video_best_effort
-    from videosearch.media.qr_scanner import scan_frames_for_qr_and_sun_codes
-    from videosearch.media.validator import normalize_data_rel_path
-    from videosearch.scoring.classifier import extract_search_passcodes
-
+    """Run native subtitle + SenseVoiceSmall offline ONNX ASR, RapidOCR & QR scan across local MP4 videos."""
     init_db()
-    with get_session() as session:
+    with session_scope() as db:
         if video_id is not None:
-            videos = [v for v in [session.get(Video, video_id)] if v is not None]
+            ids = [video_id]
         else:
-            videos = [v for v in session.exec(select(Video)).all() if v.local_video_rel_path]
+            ids = [v.id for v in video_repo.list_all(db) if v.id is not None and v.local_video_rel_path]
 
         done_cnt = 0
-        for v in videos:
-            if not v.local_video_rel_path:
-                continue
-            _, v_abs, _ = normalize_data_rel_path(v.local_video_rel_path)
-            if not v_abs or not v_abs.is_file():
-                continue
-            asr_res = transcribe_video_best_effort(v_abs, source_url=v.source_url, platform=v.platform)
-            kf_assets = list(
-                session.exec(
-                    select(VideoAsset).where(VideoAsset.video_id == v.id, VideoAsset.asset_type == "video_keyframe")
-                ).all()
-            )
-            kf_paths = []
-            for ka in kf_assets:
-                _, kp, _ = normalize_data_rel_path(ka.local_rel_path)
-                if kp and kp.is_file():
-                    kf_paths.append(kp)
-            qr_res = scan_frames_for_qr_and_sun_codes(kf_paths) if kf_paths else None
-
-            ana = session.exec(select(VideoAnalysis).where(VideoAnalysis.video_id == v.id)).first()
-            if not ana:
-                continue
-            if asr_res and asr_res.full_text:
-                ana.transcript_full_text = asr_res.full_text
-                if asr_res.speech_wpm:
-                    ana.speech_wpm = asr_res.speech_wpm
-                if asr_res.hook_first_3s_text:
-                    ana.hook_first_3s_desc = f"前3秒实测口播：「{asr_res.hook_first_3s_text[:64]}」"
-                existing_codes = json.loads(ana.extracted_search_passcodes_json or "[]")
-                for code in extract_search_passcodes(asr_res.full_text):
-                    if code not in existing_codes:
-                        existing_codes.append(code)
-                if qr_res:
-                    for note in [*qr_res.qr_raw_texts, *qr_res.sun_code_notes]:
-                        if note not in existing_codes:
-                            existing_codes.append(note)
-                    ana.extracted_qr_urls_json = json.dumps(qr_res.qr_urls, ensure_ascii=False)
-                ana.extracted_search_passcodes_json = json.dumps(existing_codes, ensure_ascii=False)
-                if "sensevoice" not in (ana.model_name or ""):
-                    ana.model_name = f"{ana.model_name}+{asr_res.source}"
-                session.add(ana)
-
-                segs = list(
-                    session.exec(
-                        select(VideoSegment).where(VideoSegment.video_id == v.id).order_by(VideoSegment.seq_order)
-                    ).all()
-                )
-                for seg in segs:
-                    aligned = align_asr_to_segment_window(asr_res, seg.start_sec, seg.end_sec)
-                    if aligned:
-                        seg.dialogue_or_caption = aligned
-                        session.add(seg)
-
-                session.commit()
-                sync_video_fts(session, v.id)
-                session.commit()
+        for vid in ids:
+            res = enrich_video_asr_ocr_qr(db, vid)
+            if res and res.get("status") == "ok":
                 done_cnt += 1
+                hook_preview = (res.get("hook_first_3s_text") or "")[:45]
                 console.print(
-                    f"[green]✓ Video #{v.id}[/green] [{asr_res.source}] WPM={asr_res.speech_wpm or '-'} | "
-                    f"Hook3s: {asr_res.hook_first_3s_text[:45]}"
+                    f"[green]✓ Video #{vid}[/green] [{res.get('asr_source') or 'ocr'}] "
+                    f"WPM={res.get('speech_wpm') or '-'} | Hook3s: {hook_preview}"
                 )
-    console.print(f"[bold green]ASR & QR Enrichment Complete:[/bold green] {done_cnt} videos updated.")
+    console.print(f"[bold green]ASR / OCR / QR Enrichment Complete:[/bold green] {done_cnt} videos updated.")
 
 
 @app.command("synthesize")
@@ -494,12 +437,10 @@ def cmd_synthesize(
     job_id: Optional[str] = typer.Option(None, "--job-id", help="Filter by specific CollectionJob ID"),
     min_tier: str = typer.Option("C", "--min-tier", help="S | A | B | C"),
 ) -> None:
-    """Run Synthesizer Agent to produce quantitative pacing DNA & viral hook playbook Markdown report."""
-    from videosearch.agents.synthesizer import synthesize_viral_insights
-
+    """Produce quantitative pacing DNA & viral hook playbook Markdown report."""
     init_db()
-    with get_session() as session:
-        rep = synthesize_viral_insights(session, category=category, job_id=job_id, min_tier=min_tier)
+    with session_scope() as db:
+        rep = synthesize_viral_insights(db, category=category, job_id=job_id, min_tier=min_tier)
     console.print(f"[bold green]Synthesis Report Saved:[/bold green] {rep['saved_report_path']}")
     console.print(rep["report_markdown"])
 
@@ -507,11 +448,9 @@ def cmd_synthesize(
 @app.command("watch")
 def cmd_watch() -> None:
     """Re-poll 72h dark-horse watch queue, append metric snapshots, and rank by hourly engagement slope."""
-    from videosearch.scoring.watch_radar import refresh_watch_72h_queue
-
     init_db()
-    with get_session() as session:
-        rows = refresh_watch_72h_queue(session)
+    with session_scope() as db:
+        rows = refresh_watch_72h_queue(db)
     table = Table(title=f"72h Dark-Horse Velocity Radar ({len(rows)} tracked)")
     table.add_column("ID", justify="right", style="cyan")
     table.add_column("Tier(Score)", justify="center", style="magenta")
@@ -538,10 +477,10 @@ def cmd_serve(
     host: str = typer.Option("127.0.0.1", "--host"),
     port: int = typer.Option(8000, "--port", "-p"),
 ) -> None:
-    """Launch the local FastAPI + Web Workbench UI (`http://127.0.0.1:8000`)."""
+    """Launch the local FastAPI + Xinying-style Vue 3 Workbench UI (`http://127.0.0.1:8000`)."""
     init_db()
     console.print(f"[bold green]Starting VideoSearch Workbench at http://{host}:{port}[/bold green]")
-    uvicorn.run("videosearch.api.app:app", host=host, port=port, reload=False)
+    uvicorn.run("videosearch.app:app", host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":

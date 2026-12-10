@@ -10,7 +10,6 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
-    "sqlmodel>=0.0.22",
     "sqlalchemy>=2.0.30",
     "alembic>=1.13.0",
     "aiosqlite>=0.20.0",
@@ -30,9 +29,9 @@ dependencies = [
     "opencv-python-headless>=5.1.0.95",
     "pymupdf>=2.2",
     "pyyaml>=6.0.4",
-    "rembg>=2.0.89",
     "onnxruntime>=1.32.0",
     "sherpa-onnx>=2.0.3",
+    "rapidocr-onnxruntime>=1.4.4",
 ]
 
 [project.optional-dependencies]
@@ -51,3 +50,8 @@ packages = ["src/videosearch"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]

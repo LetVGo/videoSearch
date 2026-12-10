@@ -4,15 +4,23 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from sqlmodel import SQLModel, Session, create_engine
+from PIL import Image, ImageDraw
+from sqlalchemy.orm import Session
 
-from videosearch.agents.hunter import discover_with_adaptive_replenish, expand_hunt_queries
-from videosearch.agents.synthesizer import synthesize_viral_insights
-from videosearch.db.models import PromotedEntity, Video, VideoAnalysis, ViralEvaluation
+from videosearch.core.database import init_db
+from videosearch.core.rate_limiter import DomainAntiCrawlGuard
+from videosearch.entities.entity import PromotedEntity
+from videosearch.entities.video import Video, VideoAnalysis, ViralEvaluation
 from videosearch.grounding.deep_channels import is_eligible_for_fcc_lookup
 from videosearch.media.asr import AsrChunk, _finalize_asr_chunks, _strip_sensevoice_tags, align_asr_to_segment_window
+from videosearch.media.ocr_scanner import run_ocr_on_keyframes
 from videosearch.media.qr_scanner import scan_frames_for_qr_and_sun_codes
 from videosearch.schemas.domain import RawVideoCandidate
+from videosearch.services.analysis.service import (
+    discover_with_adaptive_replenish,
+    expand_hunt_queries,
+    synthesize_viral_insights,
+)
 
 
 def test_sensevoice_tag_stripping_and_wpm_alignment() -> None:
@@ -32,7 +40,6 @@ def test_sensevoice_tag_stripping_and_wpm_alignment() -> None:
 
 
 def test_qr_scanner_decodes_small_corner_qrcode(tmp_path: Path) -> None:
-    # Synthesize a 1080x1920 vertical video frame with a small 150px QR code in bottom-right CTA zone
     canvas = np.full((1920, 1080, 3), 32, dtype=np.uint8)
     target_url = "https://sharge.com/products/shargeek-140"
     enc = cv2.QRCodeEncoder_create()
@@ -40,7 +47,6 @@ def test_qr_scanner_decodes_small_corner_qrcode(tmp_path: Path) -> None:
     qr_resized = cv2.resize(qr_mat, (150, 150), interpolation=cv2.INTER_NEAREST)
     qr_bgr = cv2.cvtColor(qr_resized, cv2.COLOR_GRAY2BGR)
 
-    # Add white quiet border around QR in bottom-right corner
     canvas[1690:1870, 860:1040] = 255
     canvas[1705:1855, 875:1025] = qr_bgr
 
@@ -49,6 +55,32 @@ def test_qr_scanner_decodes_small_corner_qrcode(tmp_path: Path) -> None:
 
     scan = scan_frames_for_qr_and_sun_codes([frame_file], out_dir=tmp_path)
     assert target_url in scan.qr_urls
+
+
+def test_rapidocr_extracts_model_text_from_keyframe(tmp_path: Path) -> None:
+    img = Image.new("RGB", (640, 240), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    draw.text((40, 90), "LOFREE FLOW84", fill=(15, 20, 42))
+    kf = tmp_path / "ocr_frame.png"
+    img.save(kf)
+
+    ocr_summary = run_ocr_on_keyframes([kf])
+    assert ocr_summary is not None
+    assert "FLOW84" in ocr_summary.highlights_text.upper() or "LOFREE" in ocr_summary.highlights_text.upper()
+
+
+def test_anti_crawl_circuit_breaker_blocks_on_429() -> None:
+    import pytest
+    from videosearch.core.rate_limiter import AntiCrawlCircuitOpenError
+
+    guard = DomainAntiCrawlGuard()
+    assert guard.is_blocked("xiaohongshu.com") is False
+    guard.report_block_or_challenge("xiaohongshu.com", reason="HTTP 429 rate limit")
+    with pytest.raises(AntiCrawlCircuitOpenError):
+        guard.report_block_or_challenge("xiaohongshu.com", reason="HTTP 429 rate limit #2")
+    assert guard.is_blocked("xiaohongshu.com") is True
+    with pytest.raises(AntiCrawlCircuitOpenError):
+        guard.acquire("https://www.xiaohongshu.com/explore")
 
 
 def test_fcc_eligibility_scope_filter() -> None:
@@ -68,7 +100,6 @@ def test_hunter_adaptive_replenish_short_circuits() -> None:
     def _fake_discover(q: str) -> list[RawVideoCandidate]:
         calls.append(q)
         if len(calls) == 1:
-            # Round 1 returns only a weak low-tier candidate
             return [
                 RawVideoCandidate(
                     platform="bilibili",
@@ -80,7 +111,6 @@ def test_hunter_adaptive_replenish_short_circuits() -> None:
                     follower_count=50000,
                 )
             ]
-        # Round 2 returns two S/A viral candidates -> should hit max_harvest=2 and short-circuit before Round 3!
         return [
             RawVideoCandidate(
                 platform="bilibili",
@@ -116,14 +146,14 @@ def test_hunter_adaptive_replenish_short_circuits() -> None:
         max_harvest=2,
         max_rounds=3,
     )
-    assert len(calls) == 2  # Short-circuited after Round 2!
+    assert len(calls) == 2
     assert hunt.qualifying_count >= 2
     assert len(hunt.candidates) == 3
 
 
-def test_synthesizer_generates_quantitative_insights() -> None:
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
+def test_synthesizer_generates_quantitative_insights(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'synth.db').as_posix()}"
+    engine = init_db(db_url)
 
     with Session(engine) as session:
         ent = PromotedEntity(
@@ -178,37 +208,3 @@ def test_synthesizer_generates_quantitative_insights() -> None:
         assert rep["pacing_benchmarks"]["median_speech_wpm"] == 215
         assert rep["entity_clusters"][0]["video_count"] == 2
         assert "赛道爆款钩子规律与二创复刻简报" in rep["report_markdown"]
-
-
-def test_rgba_transparent_webp_cutout_preserves_enclosed_cable_loop(tmp_path: Path) -> None:
-    """Regression test: RGBA transparent WebP/PNG with dark garbage RGB inside alpha==0 enclosed loops
-    must NOT flatten alpha to RGB or leave black mosaic blocks inside closed cable loops.
-    """
-    from PIL import Image
-    from videosearch.config import settings
-    from videosearch.grounding.product_auditor import extract_pure_product_cutout
-
-    rgba = np.zeros((400, 400, 4), dtype=np.uint8)
-    # Simulate lossy WebP uninitialized dark blocks (RGB=14) in transparent alpha==0 regions
-    rgba[:, :, :3] = 14
-    rgba[:, :, 3] = 0
-
-    # Draw metallic body (120..260) + closed thin cable ring (260..340) with transparent hole inside (280..320)
-    rgba[120:280, 110:230] = [110, 115, 122, 255]
-    cv2.circle(rgba, (270, 220), 55, (40, 42, 45, 255), thickness=12, lineType=cv2.LINE_AA)
-
-    src_webp = tmp_path / "studio_rgba.webp"
-    Image.fromarray(rgba, mode="RGBA").save(src_webp, format="WEBP", lossless=True)
-
-    out_dir = settings.entities_dir / "_pytest_rgba_loop_check"
-    cut = extract_pure_product_cutout(src_webp, [0, 0, 1000, 1000], out_dir=out_dir, prefix="t_rgba")
-    assert cut is not None
-
-    with Image.open(cut.clean_studio_abs) as studio_im:
-        studio_rgb = np.asarray(studio_im.convert("RGB"))
-    # The center of the enclosed cable ring MUST be pure white (255,255,255), NOT dark RGB=14!
-    with Image.open(cut.transparent_png_abs) as cut_rgba_im:
-        cut_rgba = np.asarray(cut_rgba_im)
-    # Verify considerable transparent hole remains and studio corners/hole are pure white
-    assert float(np.mean(studio_rgb > 250)) > 0.65
-    assert int(cut_rgba[:, :, 3].min()) == 0

@@ -3,13 +3,17 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from PIL import Image
-from sqlmodel import Session, SQLModel, create_engine, select
+from PIL import Image, ImageDraw
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from videosearch.db.models import PromotedEntity, Video
-from videosearch.exporters.excel_exporter import export_videos_to_excel
+from videosearch.connectors.opencli_and_ads import MetaAdLibraryConnector, parse_compact_count
+from videosearch.core.config import settings
+from videosearch.core.database import init_db
+from videosearch.entities.entity import PromotedEntity
+from videosearch.entities.video import Video, VideoAsset
 from videosearch.grounding.master_image import measure_border_whiteness, unwrap_master_image_url
-from videosearch.pipeline import run_funnel_ingestion
+from videosearch.media.validator import validate_image_asset_file
 from videosearch.schemas.domain import RawVideoCandidate
 from videosearch.scoring.classifier import (
     classify_candidate,
@@ -17,27 +21,30 @@ from videosearch.scoring.classifier import (
     scan_compliance_flags,
 )
 from videosearch.scoring.viral_engine import score_candidate
+from videosearch.services.collection.service import run_funnel_ingestion
+from videosearch.services.export.service import export_videos_to_excel
+from videosearch.services.grounding.service import (
+    EntityGalleryAuditPayload,
+    SingleImageAuditDecision,
+    apply_entity_gallery_audit,
+)
 
 
-def test_cdn_master_image_unwrapper():
-    # Shopify
+def test_cdn_master_image_unwrapper() -> None:
     s_url = "https://cdn.shopify.com/s/files/1/0123/products/charger_600x600.jpg?v=123&width=480"
     assert unwrap_master_image_url(s_url) == "https://cdn.shopify.com/s/files/1/0123/products/charger.jpg?v=123"
 
-    # Amazon pure white-bg master
     amz = "https://m.media-amazon.com/images/I/71abcXYZ._AC_SX679_.jpg"
     assert unwrap_master_image_url(amz) == "https://m.media-amazon.com/images/I/71abcXYZ.jpg"
 
-    # Alibaba / Aliyun OSS
     ali = "https://img.alicdn.com/imgextra/i1/O1CN01xyz.jpg_400x400q90.jpg?x-oss-process=image/resize,w_300"
     assert unwrap_master_image_url(ali) == "https://img.alicdn.com/imgextra/i1/O1CN01xyz.jpg"
 
-    # Apple App Store 1024px icon upgrade
     icon = "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/icon/512x512bb.jpg"
     assert unwrap_master_image_url(icon).endswith("/1024x1024bb.png")
 
 
-def test_white_background_detection():
+def test_white_background_detection() -> None:
     white_studio = Image.new("RGB", (200, 200), (252, 252, 252))
     assert measure_border_whiteness(white_studio) >= 0.95
 
@@ -45,10 +52,9 @@ def test_white_background_detection():
     assert measure_border_whiteness(dark_scene) < 0.05
 
 
-def test_dual_track_viral_scoring():
+def test_dual_track_viral_scoring() -> None:
     now = datetime.now(timezone.utc)
 
-    # Low-follower breakout organic hit -> S or A tier
     breakout = RawVideoCandidate(
         platform="bilibili",
         platform_video_id="BV1test1",
@@ -69,7 +75,6 @@ def test_dual_track_viral_scoring():
     assert res.viral_score >= 75.0
     assert res.watch_72h_recommended is True
 
-    # Evergreen Paid Ad (no organic likes, 34 days active + 16 variants) -> S tier
     evergreen_ad = RawVideoCandidate(
         platform="meta_ads",
         platform_video_id="ad_998877",
@@ -88,7 +93,7 @@ def test_dual_track_viral_scoring():
     assert ad_res.viral_score >= 85.0
 
 
-def test_compliance_and_passcode_extraction():
+def test_compliance_and_passcode_extraction() -> None:
     risky_copy = "无视征信百分百下款！打开微信搜口令【周转888】立拿额度"
     flags = scan_compliance_flags(risky_copy, "finance_microloan")
     assert len(flags) >= 2
@@ -96,9 +101,9 @@ def test_compliance_and_passcode_extraction():
     assert "周转888" in codes
 
 
-def test_sqlite_1_to_n_entity_clustering_and_excel_export(tmp_path: Path):
-    eng = create_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
-    SQLModel.metadata.create_all(eng)
+def test_sqlalchemy2_1_to_n_entity_clustering_and_excel_export(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
+    eng = init_db(db_url)
 
     c1 = RawVideoCandidate(
         platform="meta_ads",
@@ -122,15 +127,12 @@ def test_sqlite_1_to_n_entity_clustering_and_excel_export(tmp_path: Path):
     )
 
     with Session(eng) as session:
-        summary = run_funnel_ingestion(
-            session, [c1, c2], min_viral_tier="B", download_media=False
-        )
+        summary = run_funnel_ingestion(session, [c1, c2], min_viral_tier="B", download_media=False)
         assert summary.viral_passed_count == 2
 
-        # Attach both videos to one shared PromotedEntity to verify 1:N clustering
         shared_ent = PromotedEntity(
             entity_key="drama:reelshort:contract-marriage",
-            entity_kind="short_drama_series",
+            entity_kind="short_drama",
             canonical_name="《闪婚总裁契约妻》",
             brand_or_developer="ReelShort",
             asset_pack_mode="drama_poster_and_stills",
@@ -138,9 +140,8 @@ def test_sqlite_1_to_n_entity_clustering_and_excel_export(tmp_path: Path):
         )
         session.add(shared_ent)
         session.flush()
-        for v in session.exec(select(Video)).all():
+        for v in session.scalars(select(Video)).all():
             v.promoted_entity_id = shared_ent.id
-            session.add(v)
         session.commit()
 
         out_xlsx = tmp_path / "report.xlsx"
@@ -148,31 +149,24 @@ def test_sqlite_1_to_n_entity_clustering_and_excel_export(tmp_path: Path):
         assert out_xlsx.is_file() and out_xlsx.stat().st_size > 3000
 
 
-def test_asset_validator_heals_prefix_and_rejects_html_disguised_image(tmp_path: Path, monkeypatch):
-    from PIL import Image, ImageDraw
-    from videosearch.config import settings
-    from videosearch.media.validator import validate_image_asset_file
-
+def test_asset_validator_heals_prefix_and_rejects_html_disguised_image(tmp_path: Path, monkeypatch) -> None:
     fake_data = tmp_path / "data"
     ent_dir = fake_data / "media" / "entities" / "sku_test"
     ent_dir.mkdir(parents=True)
     monkeypatch.setattr(settings, "data_dir", fake_data)
 
-    # 1. Valid sharp product image saved under data/media/entities/sku_test/front.jpg
     img_path = ent_dir / "front.jpg"
     im = Image.new("RGB", (400, 400), (255, 255, 255))
     draw = ImageDraw.Draw(im)
     draw.rectangle([100, 100, 300, 300], fill=(30, 40, 60))
     im.save(img_path, format="JPEG", quality=92)
 
-    # Pass mis-prefixed path omitting `media/` -> validator must auto-heal to `media/entities/sku_test/front.jpg`
     res_ok = validate_image_asset_file("entities/sku_test/front.jpg")
     assert res_ok.ok is True
     assert res_ok.healed_path is True
     assert res_ok.normalized_rel_path == "media/entities/sku_test/front.jpg"
     assert res_ok.width == 400 and res_ok.height == 400
 
-    # 2. Disguised HTML error page saved with .jpg extension -> validator must reject
     bad_html_jpg = ent_dir / "bad.jpg"
     bad_html_jpg.write_bytes(b"<!DOCTYPE html><html><body>403 Forbidden</body></html>" * 30)
     res_bad = validate_image_asset_file("media/entities/sku_test/bad.jpg")
@@ -180,50 +174,68 @@ def test_asset_validator_heals_prefix_and_rejects_html_disguised_image(tmp_path:
     assert "HTML" in (res_bad.error or "")
 
 
-def test_product_cutout_strips_corner_badge_and_preserves_internal_white(tmp_path: Path, monkeypatch):
-    from PIL import Image, ImageDraw
-    from videosearch.config import settings
-    from videosearch.grounding.product_auditor import extract_pure_product_cutout
+def test_original_gallery_audit_preserves_unmodified_originals_without_cutout(tmp_path: Path) -> None:
+    """Verify non-product clutter screening filters out irrelevant images while keeping 100% unmodified originals."""
+    db_url = f"sqlite:///{(tmp_path / 'audit.db').as_posix()}"
+    eng = init_db(db_url)
 
-    fake_data = tmp_path / "data"
-    src_dir = fake_data / "media" / "entities" / "test_cut"
-    src_dir.mkdir(parents=True)
-    monkeypatch.setattr(settings, "data_dir", fake_data)
+    with Session(eng) as session:
+        ent = PromotedEntity(
+            entity_key="sku:sharge:pouch-mini",
+            entity_kind="physical_product",
+            canonical_name="Sharge Pouch Mini Power Bank",
+            brand_or_developer="SHARGE",
+        )
+        session.add(ent)
+        session.flush()
 
-    # Create synthetic studio product photo:
-    # - Top-left red "$20 OFF" promo sticker (20..120, 20..120)
-    # - Central dark metallic frame (200..420, 180..420) enclosing a pure white keycap/screen (260..360, 240..360)
-    im = Image.new("RGB", (600, 600), (246, 246, 246))
-    draw = ImageDraw.Draw(im)
-    draw.rectangle([20, 20, 120, 120], fill=(220, 20, 30))  # Promo sticker outside BBox
-    draw.rectangle([200, 180, 420, 420], fill=(45, 50, 58))  # Product bezel
-    draw.rectangle([260, 240, 360, 360], fill=(255, 255, 255))  # Enclosed white screen/keycap
-    raw_path = src_dir / "raw_with_badge.jpg"
-    im.save(raw_path, format="JPEG", quality=95)
+        a_orig = VideoAsset(
+            entity_id=ent.id,
+            asset_type="three_view_orig",
+            asset_slot="front",
+            provenance="shopify_json_orig",
+            local_rel_path="media/entities/sharge/front_orig.webp",
+        )
+        a_clutter = VideoAsset(
+            entity_id=ent.id,
+            asset_type="real_shot_orig",
+            asset_slot="real_shot",
+            provenance="shopify_json_orig",
+            local_rel_path="media/entities/sharge/spec_chart.webp",
+        )
+        session.add_all([a_orig, a_clutter])
+        session.commit()
 
-    res = extract_pure_product_cutout(
-        raw_path,
-        bbox_norm=[280, 250, 740, 740],
-        out_dir=src_dir / "clean",
-        prefix="unit_sku",
-        canvas_size=600,
-    )
-    assert res is not None
-    assert res.clean_studio_abs.is_file()
-    assert res.transparent_png_abs.is_file()
+        payload = EntityGalleryAuditPayload(
+            entity_id=ent.id,
+            product_name=ent.canonical_name,
+            decisions=[
+                SingleImageAuditDecision(
+                    asset_id=a_orig.id,
+                    is_target_product=True,
+                    audit_status="approved",
+                    detected_angle="front",
+                    recommended_slot="front",
+                    audit_reason="官方正视无损母版原图",
+                ),
+                SingleImageAuditDecision(
+                    asset_id=a_clutter.id,
+                    is_target_product=False,
+                    audit_status="rejected_non_product",
+                    detected_angle="non_product",
+                    recommended_slot="rejected",
+                    audit_reason="纯文字参数表，非实物图片",
+                ),
+            ],
+        )
+        stats = apply_entity_gallery_audit(session, payload)
+        assert stats == {"approved": 1, "rejected": 1}
+        assert a_orig.local_rel_path == "media/entities/sharge/front_orig.webp"
+        assert a_orig.clean_cutout_rel_path is None
+        assert a_clutter.audit_status == "rejected_non_product"
 
-    with Image.open(res.transparent_png_abs) as rgba:
-        arr = rgba.convert("RGBA")
-        w, h = arr.size
-        # Center pixel (inside enclosed white screen) must remain 100% opaque (alpha == 255)!
-        center_px = arr.getpixel((w // 2, h // 2))
-        assert center_px[3] == 255
-        assert center_px[0] > 240 and center_px[1] > 240
 
-
-def test_opencli_compact_count_and_meta_ad_parser():
-    from videosearch.connectors.opencli_and_ads import MetaAdLibraryConnector, parse_compact_count
-
+def test_opencli_compact_count_and_meta_ad_parser() -> None:
     assert parse_compact_count("12.5万") == 125000
     assert parse_compact_count("1.5M") == 1500000
     assert parse_compact_count("48.2k") == 48200

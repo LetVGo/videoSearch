@@ -31,6 +31,21 @@ class ViralScoreResult:
     reasons: list[str] = field(default_factory=list)
 
 
+def compute_weighted_engagement(
+    likes: Optional[int],
+    comments: Optional[int],
+    favorites: Optional[int],
+    shares: Optional[int],
+) -> float:
+    """Weighted deep engagement: Favorites (3x) and Shares (4x) signal high utility / virality."""
+    return (
+        float(likes or 0)
+        + 2.5 * float(comments or 0)
+        + 3.0 * float(favorites or 0)
+        + 4.0 * float(shares or 0)
+    )
+
+
 def _tier_from_score(score: float) -> str:
     if score >= 82.0:
         return "S"
@@ -122,13 +137,12 @@ def _score_organic_track(
 ) -> ViralScoreResult:
     reasons: list[str] = []
     likes = float(candidate.likes or 0)
-    comments = float(candidate.comments or 0)
     favorites = float(candidate.favorites or 0)
-    shares = float(candidate.shares or 0)
     views = float(candidate.views or 0)
 
-    # Weighted deep engagement: Favorites (3x) and Shares (4x) signal high utility / virality
-    ew = likes + 2.5 * comments + 3.0 * favorites + 4.0 * shares
+    ew = compute_weighted_engagement(
+        candidate.likes, candidate.comments, candidate.favorites, candidate.shares
+    )
     effective_views = views if views > 0 else (15.0 * ew)
 
     # 1. Follower Breakout Ratio (35 pts max)
