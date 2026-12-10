@@ -5,9 +5,66 @@ import shutil
 import sys
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DOMESTIC_DIRECT_SUFFIXES: tuple[str, ...] = (
+    "localhost",
+    "127.0.0.1",
+    "bilibili.com",
+    "hdslb.com",
+    "acgvideo.com",
+    "b23.tv",
+    "xiaohongshu.com",
+    "xhslink.com",
+    "xhscdn.com",
+    "douyin.com",
+    "iesdouyin.com",
+    "douyinvod.com",
+    "douyincdn.com",
+    "byteimg.com",
+    "1688.com",
+    "alicdn.com",
+    "taobao.com",
+    "tmall.com",
+    "jd.com",
+    "360buyimg.com",
+)
+
+
+def _detect_windows_system_proxy() -> Optional[str]:
+    """Read Windows WinInet system proxy dynamically without hardcoding any host or port."""
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ) as key:
+            enabled, _ = winreg.QueryValueEx(key, "ProxyEnable")
+            if not enabled:
+                return None
+            server, _ = winreg.QueryValueEx(key, "ProxyServer")
+            raw = str(server or "").strip()
+            if not raw:
+                return None
+            # Handle multi-protocol format like "http=127.0.0.1:7890;https=127.0.0.1:7890"
+            if ";" in raw or "=" in raw:
+                parts = dict(
+                    p.split("=", 1) for p in raw.split(";") if "=" in p
+                )
+                raw = parts.get("https") or parts.get("http") or next(iter(parts.values()), "")
+            if not raw:
+                return None
+            if "://" not in raw:
+                return f"http://{raw}"
+            return raw
+    except Exception:
+        return None
 
 
 def _find_binary(name: str, extra_candidates: list[Path]) -> Optional[str]:
@@ -82,6 +139,8 @@ class Settings(BaseSettings):
     youtube_api_key: Optional[str] = None
     douyin_api_base_url: Optional[str] = None
     tikhub_api_key: Optional[str] = None
+    proxy_url: Optional[str] = None
+    force_proxy_all: bool = False
 
     ffmpeg_bin: Optional[str] = None
     ffprobe_bin: Optional[str] = None
@@ -158,6 +217,9 @@ class Settings(BaseSettings):
             return self.ytdlp_bin
         home = Path.home()
         exe = "yt-dlp.exe" if os.name == "nt" else "yt-dlp"
+        venv_candidate = Path(sys.executable).resolve().parent / exe
+        if venv_candidate.is_file():
+            return str(venv_candidate)
         return _find_binary(
             "yt-dlp",
             [
@@ -177,6 +239,24 @@ class Settings(BaseSettings):
                 home / ".npm-global" / "bin" / "opencli",
             ],
         )
+
+    def get_outbound_proxy(self, target_url_or_domain: Optional[str] = None) -> Optional[str]:
+        """Resolve outbound HTTP proxy with automatic domestic CN direct split-tunneling."""
+        if target_url_or_domain and not self.force_proxy_all:
+            raw = target_url_or_domain.strip().lower()
+            host = urlparse(raw).hostname.lower() if "://" in raw and urlparse(raw).hostname else raw
+            if host and any(host == s or host.endswith("." + s) for s in _DOMESTIC_DIRECT_SUFFIXES):
+                return None
+
+        explicit = (
+            self.proxy_url
+            or os.environ.get("HTTPS_PROXY")
+            or os.environ.get("HTTP_PROXY")
+            or os.environ.get("ALL_PROXY")
+        )
+        if explicit:
+            return explicit.strip()
+        return _detect_windows_system_proxy()
 
 
 settings = Settings()

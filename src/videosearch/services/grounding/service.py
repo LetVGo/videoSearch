@@ -80,7 +80,8 @@ def search_apple_app_store(term: str, country: str = "cn", limit: int = 3) -> Op
         return None
     try:
         anti_crawl_guard.acquire("itunes.apple.com")
-        with httpx.Client(timeout=15.0, headers=BROWSER_HEADERS) as client:
+        proxy = settings.get_outbound_proxy(ITUNES_SEARCH_API)
+        with httpx.Client(timeout=15.0, headers=BROWSER_HEADERS, proxy=proxy) as client:
             resp = client.get(
                 ITUNES_SEARCH_API,
                 params={"term": term.strip(), "entity": "software", "country": country, "limit": limit},

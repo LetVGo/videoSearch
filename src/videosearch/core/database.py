@@ -85,7 +85,18 @@ def _apply_sqlite_column_migrations(eng: Engine) -> None:
 
 
 def _ensure_sqlite_fts5(eng: Engine) -> None:
+    expected_cols = {"video_id", "title", "description", "entity_name", "transcript_text", "viral_formula"}
     with eng.begin() as conn:
+        existing_cols = {
+            str(row[1]) for row in conn.execute(text("PRAGMA table_info(videos_fts);")).fetchall()
+        }
+        needs_repopulate = False
+        if existing_cols and existing_cols != expected_cols:
+            conn.execute(text("DROP TABLE IF EXISTS videos_fts;"))
+            needs_repopulate = True
+        elif not existing_cols:
+            needs_repopulate = True
+
         conn.execute(
             text(
                 """
@@ -100,3 +111,21 @@ def _ensure_sqlite_fts5(eng: Engine) -> None:
                 """
             )
         )
+        if needs_repopulate:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO videos_fts (video_id, title, description, entity_name, transcript_text, viral_formula)
+                    SELECT
+                        v.id,
+                        COALESCE(v.title, ''),
+                        COALESCE(v.description, ''),
+                        COALESCE(pe.canonical_name, ''),
+                        COALESCE(va.transcript_full_text, ''),
+                        COALESCE(va.viral_formula, '')
+                    FROM videos v
+                    LEFT JOIN promoted_entities pe ON pe.id = v.promoted_entity_id
+                    LEFT JOIN video_analyses va ON va.video_id = v.id;
+                    """
+                )
+            )

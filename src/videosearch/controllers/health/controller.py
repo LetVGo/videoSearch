@@ -6,7 +6,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from videosearch.core.deps import get_db
-from videosearch.services.media_health.service import audit_and_heal_database_assets
+from videosearch.services.media_health.service import (
+    audit_and_heal_database_assets,
+    get_connectors_runtime_status,
+)
 
 router = APIRouter(tags=["health"])
 
@@ -14,6 +17,11 @@ router = APIRouter(tags=["health"])
 @router.get("/readyz")
 def handle_readyz() -> dict[str, str]:
     return {"status": "ready"}
+
+
+@router.get("/api/v1/health/connectors")
+def handle_get_connectors_health() -> dict[str, Any]:
+    return get_connectors_runtime_status()
 
 
 @router.get("/api/v1/health/assets")

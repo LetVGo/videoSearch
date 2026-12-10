@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { fetchJson, subscribeJobEventsSse } from '@/request/client'
-import type { CollectionJobDto, JobSseEvent } from '@/types/api'
+import type { CollectionJobDto, ConnectorsRuntimeStatus, JobSseEvent } from '@/types/api'
 
 export const useJobStore = defineStore('jobStore', () => {
   const dialogVisible = ref(false)
@@ -10,8 +10,17 @@ export const useJobStore = defineStore('jobStore', () => {
   const jobRunning = ref(false)
   const sseEvents = ref<JobSseEvent[]>([])
   const recentJobs = ref<CollectionJobDto[]>([])
+  const connectorsStatus = ref<ConnectorsRuntimeStatus | null>(null)
 
   let unsubscribeFn: (() => void) | null = null
+
+  async function loadConnectorsStatus() {
+    try {
+      connectorsStatus.value = await fetchJson<ConnectorsRuntimeStatus>('/api/v1/health/connectors')
+    } catch {
+      // ignore offline probe error
+    }
+  }
 
   async function loadRecentJobs() {
     const res = await fetchJson<{ db_jobs: CollectionJobDto[] }>('/api/v1/jobs')
@@ -113,6 +122,8 @@ export const useJobStore = defineStore('jobStore', () => {
     jobRunning,
     sseEvents,
     recentJobs,
+    connectorsStatus,
+    loadConnectorsStatus,
     loadRecentJobs,
     startHuntJob,
     startUrlIngestJob,

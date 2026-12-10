@@ -71,3 +71,51 @@ def audit_and_heal_database_assets(db: Session, auto_fix: bool = True) -> AssetA
             report.issues.append(f"Entity #{ent.id} ({ent.canonical_name}) 缺少三视图槽位: {missing}")
 
     return report
+
+
+def get_connectors_runtime_status() -> dict[str, object]:
+    """Report live readiness of all platform connectors, split-tunnel proxy, and anti-crawl circuit state."""
+    from videosearch.connectors.opencli_and_ads import find_opencli_executable, is_opencli_bridge_offline
+    from videosearch.connectors.stream_resolvers import _detect_local_chromium_channel
+    from videosearch.core.config import settings
+    from videosearch.core.rate_limiter import DEFAULT_DOMAIN_POLICIES, anti_crawl_guard
+
+    proxy = settings.get_outbound_proxy("https://www.youtube.com")
+    ytdlp_bin = settings.get_ytdlp()
+    ffmpeg_bin = settings.get_ffmpeg()
+    browser_channel = _detect_local_chromium_channel()
+    opencli_bin = find_opencli_executable()
+    opencli_offline = is_opencli_bridge_offline()
+
+    domain_cooldowns = {
+        dom: anti_crawl_guard.is_blocked(dom) for dom in DEFAULT_DOMAIN_POLICIES
+    }
+
+    return {
+        "split_tunnel_proxy": bool(proxy),
+        "ytdlp_ready": bool(ytdlp_bin),
+        "ffmpeg_ready": bool(ffmpeg_bin),
+        "playwright_browser_channel": browser_channel,
+        "opencli_installed": bool(opencli_bin),
+        "opencli_bridge_online": bool(opencli_bin) and not opencli_offline,
+        "youtube_data_api_configured": bool(settings.youtube_api_key),
+        "douyin_api_configured": bool(settings.douyin_api_base_url or settings.tikhub_api_key),
+        "domain_circuit_open": domain_cooldowns,
+        "channels": {
+            "bilibili": "免 Key 官方公开流直连（国内直连分流）",
+            "youtube": "内置 yt-dlp + Node JS 运行时 + 智能国际代理分流"
+            + (" + YouTube Data API v3" if settings.youtube_api_key else ""),
+            "meta_ads": "自研无头浏览器 GraphQL/视频流拦截 + 智能代理分流",
+            "tiktok_ads": "自研无头浏览器 Creative Center 拦截 + 智能代理分流",
+            "xiaohongshu": (
+                "OpenCLI 浏览器会话 + 自研 __INITIAL_STATE__ 无水印 xhscdn 视频流解析"
+                if (opencli_bin and not opencli_offline)
+                else "自研 __INITIAL_STATE__ 无水印流解析 + 公开索引回退（开启桌面 Chrome OpenCLI 可解锁全量站内搜索）"
+            ),
+            "douyin": (
+                "开源 Douyin_TikTok_API + 自研 play_addr 去水印流解析"
+                if (settings.douyin_api_base_url or settings.tikhub_api_key)
+                else "自研无头 XHR / iesdouyin 去水印流解析 + OpenCLI 双轨"
+            ),
+        },
+    }

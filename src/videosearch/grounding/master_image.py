@@ -11,7 +11,7 @@ import httpx
 import numpy as np
 from PIL import Image
 
-from videosearch.config import settings
+from videosearch.core.config import settings
 
 BROWSER_HEADERS = {
     "User-Agent": (
@@ -120,7 +120,8 @@ def download_master_image(
     out_dir = settings.entities_dir / safe_slug
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    with httpx.Client(timeout=25.0, follow_redirects=True, headers=BROWSER_HEADERS) as client:
+    proxy = settings.get_outbound_proxy(master_url)
+    with httpx.Client(timeout=25.0, follow_redirects=True, headers=BROWSER_HEADERS, proxy=proxy) as client:
         for candidate_url in candidates:
             try:
                 resp = client.get(candidate_url)

@@ -226,6 +226,19 @@ export interface CollectionJobDto {
   events?: JobSseEvent[]
 }
 
+export interface ConnectorsRuntimeStatus {
+  split_tunnel_proxy: boolean
+  ytdlp_ready: boolean
+  ffmpeg_ready: boolean
+  playwright_browser_channel: string | null
+  opencli_installed: boolean
+  opencli_bridge_online: boolean
+  youtube_data_api_configured: boolean
+  douyin_api_configured: boolean
+  domain_circuit_open: Record<string, boolean>
+  channels: Record<string, string>
+}
+
 export interface AssetHealthReport {
   ok: boolean
   total_videos?: number

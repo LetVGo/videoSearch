@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useJobStore } from '@/stores/modules/jobStore'
 import { useVideoStore } from '@/stores/modules/videoStore'
@@ -28,13 +28,29 @@ const urlForm = reactive({
 })
 
 const sourceOptions = [
-  { value: 'bilibili', label: 'B站 (Bilibili 免Key直采)' },
-  { value: 'youtube', label: 'YouTube Shorts / 视频 (yt-dlp)' },
-  { value: 'xiaohongshu', label: '小红书 (OpenCLI 浏览器会话)' },
-  { value: 'douyin', label: '抖音 (OpenCLI 浏览器会话)' },
-  { value: 'meta_ads', label: 'Meta Ad Library (公开广告资料库)' },
-  { value: 'tiktok_ads', label: 'TikTok Creative Center (Top Ads)' },
+  { value: 'bilibili', label: 'B站 (免 Key 官方流直采)' },
+  { value: 'youtube', label: 'YouTube / Shorts (内置 yt-dlp + Node + 智能代理分流)' },
+  { value: 'meta_ads', label: 'Meta Ad Library (自研无头 GraphQL / MP4 视频流捕获)' },
+  { value: 'tiktok_ads', label: 'TikTok Creative Center (Top Ads 无头流捕获)' },
+  { value: 'xiaohongshu', label: '小红书 (OpenCLI / 自研 __INITIAL_STATE__ 无水印流双轨)' },
+  { value: 'douyin', label: '抖音 (OpenCLI / 开源 API / 自研去水印流多轨)' },
+  { value: 'tiktok', label: 'TikTok 社媒爆款 (yt-dlp + 自研解析双轨)' },
 ]
+
+const activeChannelHint = computed(() => {
+  const ch = jobStore.connectorsStatus?.channels
+  if (!ch) return ''
+  return ch[huntForm.source] || ''
+})
+
+watch(
+  () => jobStore.dialogVisible,
+  (vis) => {
+    if (vis) {
+      void jobStore.loadConnectorsStatus()
+    }
+  },
+)
 
 async function handleSubmit() {
   try {
@@ -173,10 +189,15 @@ async function handleSubmit() {
         <el-checkbox v-model="huntForm.download_media">
           下载真实 MP4 视频流并运行本地 SenseVoice 语音转写 + RapidOCR + 母版原图溯源
         </el-checkbox>
+
+        <div v-if="activeChannelHint" class="vs-route-banner">
+          <span class="vs-route-banner__tag">当前通道技术路线 & 反爬保护</span>
+          <span>{{ activeChannelHint }}（令牌桶限流 + 随机抖动 + 429/验证码自动熔断已启用）</span>
+        </div>
       </el-form>
 
       <el-form v-else label-position="top" class="vs-form">
-        <el-form-item label="公开短视频直链 (B站 / YouTube / TikTok / MP4)">
+        <el-form-item label="多平台短视频直链（支持 B站 / YouTube / 小红书 xhslink / 抖音分享链 / TikTok / Meta Ads）">
           <el-input
             v-model="urlForm.video_url"
             placeholder="https://www.bilibili.com/video/BV..."
@@ -352,5 +373,24 @@ async function handleSubmit() {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.vs-route-banner {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: $vs-primary-soft;
+  color: $vs-text-primary;
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &__tag {
+    font-weight: 700;
+    color: $vs-primary;
+    font-size: 11px;
+  }
 }
 </style>

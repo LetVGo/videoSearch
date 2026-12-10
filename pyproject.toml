@@ -32,6 +32,8 @@ dependencies = [
     "onnxruntime>=1.32.0",
     "sherpa-onnx>=2.0.3",
     "rapidocr-onnxruntime>=1.4.4",
+    "playwright>=1.65.3",
+    "yt-dlp>=2026.12.6",
 ]
 
 [project.optional-dependencies]

@@ -12,7 +12,7 @@ from typing import Any, Optional
 import httpx
 import numpy as np
 
-from videosearch.config import settings
+from videosearch.core.config import settings
 
 SENSEVOICE_MIRRORS = [
     "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main",
@@ -230,6 +230,10 @@ def fetch_native_platform_subtitles(
                 cmd = [
                     ytdlp,
                     "--skip-download",
+                    "--no-warnings",
+                    "--no-update",
+                    "--js-runtimes",
+                    "node",
                     "--write-sub",
                     "--write-auto-sub",
                     "--sub-langs",
@@ -238,8 +242,11 @@ def fetch_native_platform_subtitles(
                     "json3",
                     "-o",
                     out_tpl,
-                    source_url,
                 ]
+                proxy = settings.get_outbound_proxy(source_url)
+                if proxy:
+                    cmd.extend(["--proxy", proxy])
+                cmd.append(source_url)
                 try:
                     subprocess.run(cmd, capture_output=True, timeout=20, check=False)
                     json3_files = list(Path(tmp).glob("*.json3"))

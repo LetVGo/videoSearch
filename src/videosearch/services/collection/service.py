@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-import httpx
 from sqlalchemy.orm import Session
 
 from videosearch.connectors.opencli_and_ads import (
@@ -15,6 +14,7 @@ from videosearch.connectors.opencli_and_ads import (
     TikTokTopAdsConnector,
 )
 from videosearch.connectors.sources import BilibiliPublicConnector, YtDlpUniversalConnector
+from videosearch.connectors.stream_resolvers import resolve_any_single_video_url
 from videosearch.core.config import settings
 from videosearch.core.database import utc_now
 from videosearch.core.deps import session_scope
@@ -316,24 +316,12 @@ def execute_background_job_worker(job_id: str, mode: str, payload: dict[str, Any
 
             if mode == "url":
                 url = str(payload.get("video_url") or "").strip()
-                _record_job_event(db, job, "stage", "discovery", f"正在解析单链元数据: {url[:60]}")
-                cand: Optional[RawVideoCandidate] = None
-                if "bilibili.com/video/BV" in url:
-                    m = re.search(r"(BV[0-9A-Za-z]{10})", url)
-                    if m:
-                        conn = BilibiliPublicConnector()
-                        with httpx.Client(
-                            timeout=20.0,
-                            follow_redirects=True,
-                            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.bilibili.com/"},
-                        ) as client:
-                            cand = conn._enrich_bvid_detail(client, m.group(1), {}, seed_category=category)
-                else:
-                    cand = YtDlpUniversalConnector().fetch_single_url(url, seed_category=category)
+                _record_job_event(db, job, "stage", "discovery", f"正在解析单链元数据与无水印视频流: {url[:60]}")
+                cand = resolve_any_single_video_url(url, seed_category=category)
 
                 if not cand:
                     job.status = "failed"
-                    job.error_message = "无法从该 URL 提取视频元数据"
+                    job.error_message = "无法从该 URL 提取视频元数据（可能触发站点验证或链接已失效）"
                     db.commit()
                     _record_job_event(db, job, "job_failed", "failed", job.error_message)
                     return
@@ -399,7 +387,7 @@ def execute_background_job_worker(job_id: str, mode: str, payload: dict[str, Any
                 candidates,
                 query_prompt=job.query_prompt,
                 min_viral_tier=min_tier,
-                download_media=True,
+                download_media=bool(payload.get("download_media", True)),
                 max_harvest=max_harvest,
                 existing_job=job,
             )
